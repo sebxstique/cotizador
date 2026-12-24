@@ -37,7 +37,7 @@
         <div style="clear: both;"></div>
     </div>
 
-    <h1>Cotización No. {{ $quote->id }}</h1>
+    <h1>Cotización No. {{ $quote->number }}</h1>
     <p>
         Cliente: {{ $quote->client->name }}<br>
         Fecha: {{ $quote->created_at->format('d/m/Y') }}

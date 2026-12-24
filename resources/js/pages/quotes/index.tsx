@@ -18,6 +18,8 @@ import quoteRoutes from '@/routes/quotes';
 
 type Quote = {
     id: number;
+    number: number;
+    status: string;
     client: string;
     client_id: number;
     valid_until: string | null;
@@ -29,6 +31,7 @@ type Quote = {
 type Props = {
     clients: { id: number; name: string }[];
     quotes: Quote[];
+    statuses: { value: string; label: string }[];
 };
 
 const emptyItem = {
@@ -50,7 +53,7 @@ const money = new Intl.NumberFormat('es-CO', {
     currency: 'COP',
 });
 
-export default function Index({ clients, quotes }: Props) {
+export default function Index({ clients, quotes, statuses }: Props) {
     const { data, setData, post, put, processing, errors, reset, clearErrors } =
         useForm({
             client_id: '',
@@ -234,7 +237,7 @@ export default function Index({ clients, quotes }: Props) {
                             )}
                             <Button type="submit" disabled={processing}>
                                 {editing
-                                    ? `Actualizar cotización No. ${editing.id}`
+                                    ? `Actualizar cotización No. ${editing.number}`
                                     : 'Guardar cotización'}
                             </Button>
                         </div>
@@ -247,6 +250,7 @@ export default function Index({ clients, quotes }: Props) {
                             <th className="py-2">No.</th>
                             <th>Cliente</th>
                             <th>Total</th>
+                            <th>Estado</th>
                             <th>PDF</th>
                             <th />
                         </tr>
@@ -254,9 +258,32 @@ export default function Index({ clients, quotes }: Props) {
                     <tbody>
                         {quotes.map((q) => (
                             <tr key={q.id} className="border-b">
-                                <td className="py-2">{q.id}</td>
+                                <td className="py-2">{q.number}</td>
                                 <td>{q.client}</td>
                                 <td>{money.format(q.total)}</td>
+                                <td>
+                                    <select
+                                        aria-label="Estado"
+                                        value={q.status}
+                                        onChange={(e) =>
+                                            router.patch(
+                                                quoteRoutes.status.url(q.id),
+                                                { status: e.target.value },
+                                                { preserveScroll: true },
+                                            )
+                                        }
+                                        className="h-8 rounded-md border bg-background px-2 text-sm"
+                                    >
+                                        {statuses.map((s) => (
+                                            <option
+                                                key={s.value}
+                                                value={s.value}
+                                            >
+                                                {s.label}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </td>
                                 <td>
                                     <a
                                         href={`/quotes/${q.id}/pdf`}
@@ -302,7 +329,7 @@ export default function Index({ clients, quotes }: Props) {
             >
                 <DialogContent>
                     <DialogTitle>
-                        ¿Eliminar la cotización No. {deleting?.id}?
+                        ¿Eliminar la cotización No. {deleting?.number}?
                     </DialogTitle>
                     <DialogDescription>
                         Se eliminarán también sus ítems. Esta acción no se puede

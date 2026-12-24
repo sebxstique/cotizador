@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\QuoteStatus;
 use App\Models\QuoteItem;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -111,4 +112,44 @@ test('el usuario puede eliminar su cotización con sus ítems', function () {
 
     expect($quote->fresh())->toBeNull()
         ->and(QuoteItem::where('quote_id', $quote->id)->exists())->toBeFalse();
+});
+
+test('cada usuario tiene su propio consecutivo', function () {
+    $ana = User::factory()->create();
+    $luis = User::factory()->create();
+
+    makeQuote($ana);
+    makeQuote($ana);
+    $first = makeQuote($luis);
+
+    expect($ana->quotes()->pluck('number')->all())->toBe([1, 2])
+        ->and($first->number)->toBe(1);
+});
+
+test('el usuario puede cambiar el estado de su cotización', function () {
+    $user = User::factory()->create();
+    $quote = makeQuote($user);
+
+    $this->actingAs($user)
+        ->patch("/quotes/{$quote->id}/status", ['status' => 'accepted'])
+        ->assertSessionHasNoErrors();
+
+    expect($quote->fresh()->status)->toBe(QuoteStatus::Accepted);
+});
+
+test('el estado debe ser válido', function () {
+    $user = User::factory()->create();
+    $quote = makeQuote($user);
+
+    $this->actingAs($user)
+        ->patch("/quotes/{$quote->id}/status", ['status' => 'pagada'])
+        ->assertSessionHasErrors('status');
+});
+
+test('otro usuario no puede cambiar el estado', function () {
+    $quote = makeQuote(User::factory()->create());
+
+    $this->actingAs(User::factory()->create())
+        ->patch("/quotes/{$quote->id}/status", ['status' => 'accepted'])
+        ->assertForbidden();
 });

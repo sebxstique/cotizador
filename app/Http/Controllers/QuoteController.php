@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\QuoteStatus;
 use App\Models\Quote;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Barryvdh\DomPDF\PDF as DomPdf;
@@ -21,6 +22,8 @@ class QuoteController extends Controller
         $quotes = $request->user()->quotes()->with('client', 'items')->latest()->get()
             ->map(fn ($quote) => [
                 'id' => $quote->id,
+                'number' => $quote->number,
+                'status' => $quote->status,
                 'client' => $quote->client->name,
                 'client_id' => $quote->client_id,
                 'valid_until' => $quote->valid_until,
@@ -32,6 +35,10 @@ class QuoteController extends Controller
         return Inertia::render('quotes/index', [
             'quotes' => $quotes,
             'clients' => $request->user()->clients()->orderBy('name')->get(['id', 'name']),
+            'statuses' => collect(QuoteStatus::cases())->map(fn ($status) => [
+                'value' => $status->value,
+                'label' => $status->label(),
+            ]),
         ]);
     }
 
@@ -64,6 +71,19 @@ class QuoteController extends Controller
         return back();
     }
 
+    public function updateStatus(Request $request, Quote $quote): RedirectResponse
+    {
+        abort_unless($quote->user_id === $request->user()->id, 403);
+
+        $data = $request->validate([
+            'status' => ['required', Rule::enum(QuoteStatus::class)],
+        ]);
+
+        $quote->update($data);
+
+        return back();
+    }
+
     public function destroy(Request $request, Quote $quote): RedirectResponse
     {
         abort_unless($quote->user_id === $request->user()->id, 403);
@@ -78,13 +98,13 @@ class QuoteController extends Controller
     {
         abort_unless($quote->user_id === $request->user()->id, 403);
 
-        return $this->makePdf($quote)->download("cotizacion-{$quote->id}.pdf");
+        return $this->makePdf($quote)->download("cotizacion-{$quote->number}.pdf");
     }
 
     // Acceso público con enlace firmado
     public function shared(Quote $quote): Response
     {
-        return $this->makePdf($quote)->stream("cotizacion-{$quote->id}.pdf");
+        return $this->makePdf($quote)->stream("cotizacion-{$quote->number}.pdf");
     }
 
     /** @return array<string, mixed> */
@@ -118,7 +138,7 @@ class QuoteController extends Controller
         }
 
         $link = URL::temporarySignedRoute('quotes.shared', now()->addDays(30), ['quote' => $quote->id]);
-        $text = "Hola {$quote->client->name}, te comparto la cotización: {$link}";
+        $text = "Hola {$quote->client->name}, te comparto la cotización No. {$quote->number}: {$link}";
 
         return "https://wa.me/{$phone}?text=".rawurlencode($text);
     }
