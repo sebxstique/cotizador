@@ -110,6 +110,9 @@ class QuoteController extends Controller
                 'public_url' => route('quotes.shared', $quote->public_id),
                 'evidence' => $quote->responseEvidence(),
                 'view_count' => $quote->viewCount(),
+                'follow_ups' => collect($this->followUpMessages($quote))
+                    ->map(fn (array $message, string $key) => ['key' => $key, ...$message])
+                    ->values(),
                 'events' => $quote->events()->latest('created_at')->latest('id')->take(20)->get()
                     ->map(fn (QuoteEvent $event) => [
                         'id' => $event->id,
@@ -257,17 +260,88 @@ class QuoteController extends Controller
         $quote->load('client');
         $quote->markSent();
 
+        $link = route('quotes.shared', $quote->public_id);
+
+        return redirect()->away($this->whatsappUrl($quote, "Hola {$quote->client->name}, te comparto la cotización No. {$quote->number}: {$link}"));
+    }
+
+    // Seguimiento con un mensaje según el estado; queda en el historial
+    public function followUp(Request $request, Quote $quote): RedirectResponse
+    {
+        abort_unless($quote->user_id === $request->user()->id, 403);
+
+        $quote->load('client');
+        $messages = $this->followUpMessages($quote);
+        $template = $request->string('template')->value();
+
+        abort_unless(isset($messages[$template]), 404);
+
+        $quote->log(QuoteEventType::FollowedUp, $messages[$template]['label']);
+
+        return redirect()->away($this->whatsappUrl($quote, $messages[$template]['text']));
+    }
+
+    /**
+     * Mensajes de seguimiento que aplican al estado actual
+     *
+     * @return array<string, array{label: string, text: string}>
+     */
+    private function followUpMessages(Quote $quote): array
+    {
+        $name = $quote->client->name;
+        $number = $quote->number;
+        $link = route('quotes.shared', $quote->public_id);
+        $until = $quote->valid_until ? Date::parse($quote->valid_until)->translatedFormat('j \d\e F') : null;
+
+        return match ($quote->currentStatus()) {
+            QuoteStatus::Sent => [
+                'reminder' => [
+                    'label' => 'Recordatorio',
+                    'text' => "Hola {$name}, te escribo por la cotización No. {$number} que te envié. Puedes verla y responder aquí: {$link}",
+                ],
+            ],
+            QuoteStatus::Viewed => [
+                'check_in' => [
+                    'label' => '¿Pudo revisarla?',
+                    'text' => "Hola {$name}, ¿pudiste revisar la cotización No. {$number}? Quedo atento a cualquier duda o ajuste. {$link}",
+                ],
+                ...($until ? ['deadline' => [
+                    'label' => 'Recordar la fecha',
+                    'text' => "Hola {$name}, te recuerdo que la cotización No. {$number} está vigente hasta el {$until}. Puedes aceptarla aquí: {$link}",
+                ]] : []),
+            ],
+            QuoteStatus::Expired => [
+                'renew' => [
+                    'label' => 'Ofrecer actualizarla',
+                    'text' => "Hola {$name}, la cotización No. {$number} ya venció. ¿Quieres que te la actualice con nueva fecha?",
+                ],
+            ],
+            QuoteStatus::Accepted => [
+                'thanks' => [
+                    'label' => 'Agradecer y coordinar',
+                    'text' => "¡Hola {$name}! Gracias por aceptar la cotización No. {$number}. Coordinemos el pago y la entrega. Los datos de pago están aquí: {$link}",
+                ],
+            ],
+            QuoteStatus::Rejected => [
+                'feedback' => [
+                    'label' => 'Preguntar qué ajustar',
+                    'text' => "Hola {$name}, gracias por responder la cotización No. {$number}. ¿Hay algo que podamos ajustar para que te sirva?",
+                ],
+            ],
+            QuoteStatus::Draft => [],
+        };
+    }
+
+    // Celular colombiano sin indicativo: se le agrega el 57
+    private function whatsappUrl(Quote $quote, string $text): string
+    {
         $phone = (string) preg_replace('/\D/', '', $quote->client->phone ?? '');
 
-        // Celular colombiano sin indicativo
         if (strlen($phone) === 10) {
             $phone = '57'.$phone;
         }
 
-        $link = route('quotes.shared', $quote->public_id);
-        $text = "Hola {$quote->client->name}, te comparto la cotización No. {$quote->number}: {$link}";
-
-        return redirect()->away("https://wa.me/{$phone}?text=".rawurlencode($text));
+        return "https://wa.me/{$phone}?text=".rawurlencode($text);
     }
 
     /** @return array<string, mixed> */

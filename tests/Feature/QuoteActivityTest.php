@@ -107,3 +107,32 @@ test('avisa el día anterior al vencimiento', function () {
 
     expect($user->fresh()->notifications->pluck('data.kind')->all())->toBe(['expiring']);
 });
+
+test('el seguimiento por WhatsApp usa un mensaje según el estado y queda en el historial', function () {
+    $user = User::factory()->create();
+    $quote = makeQuote($user);
+    $quote->client->update(['phone' => '300 123 4567']);
+    $quote->markSent();
+    $quote->registerView();
+
+    $this->actingAs($user)->get("/quotes/{$quote->id}")
+        ->assertInertia(fn ($page) => $page->where('quote.follow_ups.0.key', 'check_in'));
+
+    $this->actingAs($user)
+        ->get("/quotes/{$quote->id}/followup?template=check_in")
+        ->assertRedirectContains('https://wa.me/573001234567')
+        ->assertRedirectContains(rawurlencode('¿pudiste revisar'));
+
+    expect($quote->events()->where('type', QuoteEventType::FollowedUp)->exists())->toBeTrue();
+});
+
+test('no se puede usar un mensaje que no aplica al estado', function () {
+    $user = User::factory()->create();
+    $quote = makeQuote($user);
+
+    // Borrador: aún no hay seguimiento posible
+    $this->actingAs($user)->get("/quotes/{$quote->id}/followup?template=thanks")->assertNotFound();
+    $this->actingAs(User::factory()->create())
+        ->get("/quotes/{$quote->id}/followup?template=reminder")
+        ->assertForbidden();
+});

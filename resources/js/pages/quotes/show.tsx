@@ -48,6 +48,7 @@ type Props = {
         is_final: boolean;
         can_mark: boolean;
         view_count: number;
+        follow_ups: { key: string; label: string; text: string }[];
         events: {
             id: number;
             type: string;
@@ -410,6 +411,47 @@ export default function ShowQuote({ quote }: Props) {
                                 </div>
                             )}
                         </section>
+
+                        {quote.follow_ups.length > 0 && (
+                            <section className="space-y-3 rounded-2xl border border-[#25d366]/30 bg-[#25d366]/5 p-6 shadow-sm">
+                                <h2 className="flex items-center gap-2 font-semibold">
+                                    <WhatsAppIcon className="size-4 text-[#128c7e]" />
+                                    Hacer seguimiento
+                                </h2>
+                                {quote.follow_ups.map((followUp) => (
+                                    <div
+                                        key={followUp.key}
+                                        className="space-y-2 rounded-xl border bg-card p-3"
+                                    >
+                                        <p className="line-clamp-3 text-xs text-muted-foreground">
+                                            {followUp.text}
+                                        </p>
+                                        <Button
+                                            size="sm"
+                                            className="w-full bg-[#25d366] text-white hover:bg-[#1ebe5b]"
+                                            asChild
+                                        >
+                                            <a
+                                                href={quoteRoutes.followup.url(
+                                                    quote.id,
+                                                    {
+                                                        query: {
+                                                            template:
+                                                                followUp.key,
+                                                        },
+                                                    },
+                                                )}
+                                                target="_blank"
+                                                rel="noreferrer"
+                                                onClick={reloadSoon}
+                                            >
+                                                {followUp.label}
+                                            </a>
+                                        </Button>
+                                    </div>
+                                ))}
+                            </section>
+                        )}
 
                         <section className="rounded-2xl border bg-card p-6 shadow-sm">
                             <h2 className="flex items-center gap-2 font-semibold">
