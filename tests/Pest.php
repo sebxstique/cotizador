@@ -1,5 +1,7 @@
 <?php
 
+use App\Models\Quote;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -44,7 +46,16 @@ expect()->extend('toBeOne', function () {
 |
 */
 
-function something()
+function makeQuote(User $user): Quote
 {
-    // ..
+    $client = $user->clients()->create(['name' => 'Cliente Prueba']);
+    $quote = $user->quotes()->create(['client_id' => $client->id]);
+    $quote->items()->create([
+        'description' => 'Servicio',
+        'quantity' => 2,
+        'unit_price' => 10000,
+        'tax_rate' => 19,
+    ]);
+
+    return $quote;
 }

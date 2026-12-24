@@ -3,20 +3,38 @@
 namespace App\Models;
 
 use App\Enums\QuoteStatus;
+use Barryvdh\DomPDF\Facade\Pdf;
+use Barryvdh\DomPDF\PDF as DomPdf;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
 
+/**
+ * @property int $id
+ * @property int $user_id
+ * @property int $client_id
+ * @property int $number
+ * @property string $public_id
+ * @property QuoteStatus $status
+ * @property string|null $valid_until
+ */
 class Quote extends Model
 {
-    protected $fillable = ['client_id', 'status', 'valid_until'];
+    // status no es asignable: solo cambia con los métodos de abajo
+    protected $fillable = ['client_id', 'valid_until'];
 
     protected static function booted(): void
     {
-        // Consecutivo propio de cada usuario
         static::creating(function (Quote $quote) {
+            // Consecutivo propio de cada usuario
             $last = static::where('user_id', $quote->user_id)->max('number');
             $quote->number ??= is_int($last) && $last > 0 ? $last + 1 : 1;
+
+            // Identificador para el enlace público
+            $quote->public_id ??= (string) Str::uuid();
+            $quote->status ??= QuoteStatus::Draft;
         });
     }
 
@@ -50,5 +68,45 @@ class Quote extends Model
     public function total(): float
     {
         return round($this->items->sum(fn (QuoteItem $item) => $item->lineTotal()), 2);
+    }
+
+    public function toPdf(): DomPdf
+    {
+        $this->load('client', 'items', 'user.business');
+
+        return Pdf::loadView('pdf.quote', ['quote' => $this]);
+    }
+
+    /** Estado guardado, o Vencida si pasó la fecha sin respuesta */
+    public function currentStatus(): QuoteStatus
+    {
+        $waiting = in_array($this->status, [QuoteStatus::Sent, QuoteStatus::Viewed]);
+
+        if ($waiting && $this->valid_until && Carbon::parse($this->valid_until)->endOfDay()->isPast()) {
+            return QuoteStatus::Expired;
+        }
+
+        return $this->status;
+    }
+
+    public function markSent(): void
+    {
+        if ($this->status === QuoteStatus::Draft) {
+            $this->changeStatus(QuoteStatus::Sent);
+        }
+    }
+
+    public function markViewed(): void
+    {
+        if ($this->status === QuoteStatus::Sent) {
+            $this->changeStatus(QuoteStatus::Viewed);
+        }
+    }
+
+    /** Cambia el estado; status no es asignable en masa */
+    public function changeStatus(QuoteStatus $status): void
+    {
+        $this->status = $status;
+        $this->save();
     }
 }

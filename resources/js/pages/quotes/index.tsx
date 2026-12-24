@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { QuoteStatusBadge } from '@/components/quote-status-badge';
 import { quoteTotal } from '@/lib/quote';
 import quoteRoutes from '@/routes/quotes';
 
@@ -20,18 +21,18 @@ type Quote = {
     id: number;
     number: number;
     status: string;
+    status_label: string;
+    is_final: boolean;
     client: string;
     client_id: number;
     valid_until: string | null;
     items: Record<keyof typeof emptyItem, string | number>[];
     total: number;
-    whatsapp: string;
 };
 
 type Props = {
     clients: { id: number; name: string }[];
     quotes: Quote[];
-    statuses: { value: string; label: string }[];
 };
 
 const emptyItem = {
@@ -53,7 +54,7 @@ const money = new Intl.NumberFormat('es-CO', {
     currency: 'COP',
 });
 
-export default function Index({ clients, quotes, statuses }: Props) {
+export default function Index({ clients, quotes }: Props) {
     const { data, setData, post, put, processing, errors, reset, clearErrors } =
         useForm({
             client_id: '',
@@ -262,52 +263,74 @@ export default function Index({ clients, quotes, statuses }: Props) {
                                 <td>{q.client}</td>
                                 <td>{money.format(q.total)}</td>
                                 <td>
-                                    <select
-                                        aria-label="Estado"
-                                        value={q.status}
-                                        onChange={(e) =>
-                                            router.patch(
-                                                quoteRoutes.status.url(q.id),
-                                                { status: e.target.value },
-                                                { preserveScroll: true },
-                                            )
-                                        }
-                                        className="h-8 rounded-md border bg-background px-2 text-sm"
-                                    >
-                                        {statuses.map((s) => (
-                                            <option
-                                                key={s.value}
-                                                value={s.value}
-                                            >
-                                                {s.label}
+                                    <QuoteStatusBadge
+                                        status={q.status}
+                                        label={q.status_label}
+                                    />
+                                    {/* Respaldo si el cliente respondió por otro medio */}
+                                    {!q.is_final && q.status !== 'draft' && (
+                                        <select
+                                            aria-label="Marcar respuesta"
+                                            value=""
+                                            onChange={(e) =>
+                                                router.patch(
+                                                    quoteRoutes.status.url(
+                                                        q.id,
+                                                    ),
+                                                    { status: e.target.value },
+                                                    { preserveScroll: true },
+                                                )
+                                            }
+                                            className="ml-2 h-7 rounded-md border bg-background px-1 text-xs text-muted-foreground"
+                                        >
+                                            <option value="" disabled>
+                                                Marcar...
                                             </option>
-                                        ))}
-                                    </select>
+                                            <option value="accepted">
+                                                Aceptada
+                                            </option>
+                                            <option value="rejected">
+                                                Rechazada
+                                            </option>
+                                        </select>
+                                    )}
                                 </td>
                                 <td>
                                     <a
-                                        href={`/quotes/${q.id}/pdf`}
+                                        href={quoteRoutes.pdf.url(q.id)}
                                         className="underline"
                                     >
                                         Descargar
                                     </a>
+                                    {/* Pasa por el servidor para marcarla como enviada */}
                                     <a
-                                        href={q.whatsapp}
+                                        href={quoteRoutes.whatsapp.url(q.id)}
                                         target="_blank"
                                         rel="noreferrer"
+                                        onClick={() =>
+                                            setTimeout(
+                                                () =>
+                                                    router.reload({
+                                                        only: ['quotes'],
+                                                    }),
+                                                1000,
+                                            )
+                                        }
                                         className="ml-4 underline"
                                     >
                                         WhatsApp
                                     </a>
                                 </td>
                                 <td className="text-right">
-                                    <Button
-                                        variant="link"
-                                        size="sm"
-                                        onClick={() => startEdit(q)}
-                                    >
-                                        Editar
-                                    </Button>
+                                    {!q.is_final && (
+                                        <Button
+                                            variant="link"
+                                            size="sm"
+                                            onClick={() => startEdit(q)}
+                                        >
+                                            Editar
+                                        </Button>
+                                    )}
                                     <Button
                                         variant="link"
                                         size="sm"

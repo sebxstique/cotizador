@@ -4,13 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Enums\QuoteStatus;
 use App\Models\Quote;
-use Barryvdh\DomPDF\Facade\Pdf;
-use Barryvdh\DomPDF\PDF as DomPdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\URL;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
@@ -20,25 +17,26 @@ class QuoteController extends Controller
     public function index(Request $request): InertiaResponse
     {
         $quotes = $request->user()->quotes()->with('client', 'items')->latest()->get()
-            ->map(fn ($quote) => [
-                'id' => $quote->id,
-                'number' => $quote->number,
-                'status' => $quote->status,
-                'client' => $quote->client->name,
-                'client_id' => $quote->client_id,
-                'valid_until' => $quote->valid_until,
-                'items' => $quote->items->map->only('description', 'quantity', 'unit_price', 'tax_rate'),
-                'total' => $quote->total(),
-                'whatsapp' => $this->whatsappUrl($quote),
-            ]);
+            ->map(function (Quote $quote) {
+                $status = $quote->currentStatus();
+
+                return [
+                    'id' => $quote->id,
+                    'number' => $quote->number,
+                    'status' => $status->value,
+                    'status_label' => $status->label(),
+                    'is_final' => $status->isFinal(),
+                    'client' => $quote->client->name,
+                    'client_id' => $quote->client_id,
+                    'valid_until' => $quote->valid_until,
+                    'items' => $quote->items->map->only('description', 'quantity', 'unit_price', 'tax_rate'),
+                    'total' => $quote->total(),
+                ];
+            });
 
         return Inertia::render('quotes/index', [
             'quotes' => $quotes,
             'clients' => $request->user()->clients()->orderBy('name')->get(['id', 'name']),
-            'statuses' => collect(QuoteStatus::cases())->map(fn ($status) => [
-                'value' => $status->value,
-                'label' => $status->label(),
-            ]),
         ]);
     }
 
@@ -59,27 +57,35 @@ class QuoteController extends Controller
     {
         abort_unless($quote->user_id === $request->user()->id, 403);
 
+        if ($quote->status->isFinal()) {
+            Inertia::flash('toast', ['type' => 'error', 'message' => 'El cliente ya respondió esta cotización.']);
+
+            return back();
+        }
+
         $data = $this->validated($request);
 
-        // Reemplaza los ítems completos
+        // Reemplaza los ítems completos y el cliente debe verla de nuevo
         DB::transaction(function () use ($quote, $data) {
             $quote->update($data);
             $quote->items()->delete();
             $quote->items()->createMany($data['items']);
+            $quote->changeStatus(QuoteStatus::Draft);
         });
 
         return back();
     }
 
+    // Respaldo manual si el cliente respondió por otro medio
     public function updateStatus(Request $request, Quote $quote): RedirectResponse
     {
         abort_unless($quote->user_id === $request->user()->id, 403);
 
         $data = $request->validate([
-            'status' => ['required', Rule::enum(QuoteStatus::class)],
+            'status' => ['required', Rule::enum(QuoteStatus::class)->only([QuoteStatus::Accepted, QuoteStatus::Rejected])],
         ]);
 
-        $quote->update($data);
+        $quote->changeStatus(QuoteStatus::from($data['status']));
 
         return back();
     }
@@ -98,13 +104,28 @@ class QuoteController extends Controller
     {
         abort_unless($quote->user_id === $request->user()->id, 403);
 
-        return $this->makePdf($quote)->download("cotizacion-{$quote->number}.pdf");
+        return $quote->toPdf()->download("cotizacion-{$quote->number}.pdf");
     }
 
-    // Acceso público con enlace firmado
-    public function shared(Quote $quote): Response
+    // Marca como enviada y abre WhatsApp
+    public function whatsapp(Request $request, Quote $quote): RedirectResponse
     {
-        return $this->makePdf($quote)->stream("cotizacion-{$quote->number}.pdf");
+        abort_unless($quote->user_id === $request->user()->id, 403);
+
+        $quote->load('client');
+        $quote->markSent();
+
+        $phone = (string) preg_replace('/\D/', '', $quote->client->phone ?? '');
+
+        // Celular colombiano sin indicativo
+        if (strlen($phone) === 10) {
+            $phone = '57'.$phone;
+        }
+
+        $link = route('quotes.shared', $quote->public_id);
+        $text = "Hola {$quote->client->name}, te comparto la cotización No. {$quote->number}: {$link}";
+
+        return redirect()->away("https://wa.me/{$phone}?text=".rawurlencode($text));
     }
 
     /** @return array<string, mixed> */
@@ -119,27 +140,5 @@ class QuoteController extends Controller
             'items.*.unit_price' => ['required', 'numeric', 'min:0', 'max:9999999999'],
             'items.*.tax_rate' => ['required', 'numeric', 'between:0,100'],
         ]);
-    }
-
-    private function makePdf(Quote $quote): DomPdf
-    {
-        $quote->load('client', 'items', 'user.business');
-
-        return Pdf::loadView('pdf.quote', ['quote' => $quote]);
-    }
-
-    private function whatsappUrl(Quote $quote): string
-    {
-        $phone = (string) preg_replace('/\D/', '', $quote->client->phone ?? '');
-
-        // Celular colombiano sin indicativo
-        if (strlen($phone) === 10) {
-            $phone = '57'.$phone;
-        }
-
-        $link = URL::temporarySignedRoute('quotes.shared', now()->addDays(30), ['quote' => $quote->id]);
-        $text = "Hola {$quote->client->name}, te comparto la cotización No. {$quote->number}: {$link}";
-
-        return "https://wa.me/{$phone}?text=".rawurlencode($text);
     }
 }

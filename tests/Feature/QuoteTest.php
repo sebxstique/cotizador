@@ -4,23 +4,8 @@ use App\Enums\QuoteStatus;
 use App\Models\QuoteItem;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\URL;
 
 uses(RefreshDatabase::class);
-
-function makeQuote(User $user)
-{
-    $client = $user->clients()->create(['name' => 'Cliente Prueba']);
-    $quote = $user->quotes()->create(['client_id' => $client->id]);
-    $quote->items()->create([
-        'description' => 'Servicio',
-        'quantity' => 2,
-        'unit_price' => 10000,
-        'tax_rate' => 19,
-    ]);
-
-    return $quote;
-}
 
 test('el total incluye el impuesto', function () {
     $user = User::factory()->create();
@@ -49,13 +34,6 @@ test('no se puede cotizar a un cliente ajeno', function () {
             'items' => [['description' => 'X', 'quantity' => 1, 'unit_price' => 1, 'tax_rate' => 0]],
         ])
         ->assertSessionHasErrors('client_id');
-});
-
-test('el enlace compartido exige firma', function () {
-    $quote = makeQuote(User::factory()->create());
-
-    $this->get("/q/{$quote->id}")->assertForbidden();
-    $this->get(URL::signedRoute('quotes.shared', ['quote' => $quote->id]))->assertOk();
 });
 
 test('el usuario puede editar su cotización y reemplazar los ítems', function () {
@@ -126,7 +104,7 @@ test('cada usuario tiene su propio consecutivo', function () {
         ->and($first->number)->toBe(1);
 });
 
-test('el usuario puede cambiar el estado de su cotización', function () {
+test('el dueño puede marcar la cotización como aceptada a mano', function () {
     $user = User::factory()->create();
     $quote = makeQuote($user);
 
@@ -143,6 +121,15 @@ test('el estado debe ser válido', function () {
 
     $this->actingAs($user)
         ->patch("/quotes/{$quote->id}/status", ['status' => 'pagada'])
+        ->assertSessionHasErrors('status');
+});
+
+test('los estados automáticos no se marcan a mano', function () {
+    $user = User::factory()->create();
+    $quote = makeQuote($user);
+
+    $this->actingAs($user)
+        ->patch("/quotes/{$quote->id}/status", ['status' => 'sent'])
         ->assertSessionHasErrors('status');
 });
 
