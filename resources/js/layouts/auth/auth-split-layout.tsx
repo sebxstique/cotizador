@@ -20,6 +20,12 @@ export default function AuthSplitLayout({
     return (
         <div className="grid min-h-dvh lg:grid-cols-2">
             <div className="bg-brand relative hidden flex-col justify-between overflow-hidden p-10 text-white lg:flex">
+                {/* Foto mezclada con el degradado de marca */}
+                <img
+                    src="/images/landing/owner.jpg"
+                    alt=""
+                    className="absolute inset-0 size-full object-cover opacity-25 mix-blend-overlay"
+                />
                 {/* Círculos decorativos */}
                 <div className="absolute -top-24 -right-24 size-96 rounded-full bg-white/10 blur-2xl" />
                 <div className="absolute -bottom-32 -left-16 size-96 rounded-full bg-fuchsia-300/20 blur-3xl" />

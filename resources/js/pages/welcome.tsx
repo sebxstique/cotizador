@@ -20,6 +20,7 @@ import AppLogoIcon from '@/components/app-logo-icon';
 import { BusinessExamples } from '@/components/landing/business-examples';
 import { Faq } from '@/components/landing/faq';
 import { PhoneDemo } from '@/components/landing/phone-demo';
+import { PhotoStory } from '@/components/landing/photo-story';
 import { Pricing } from '@/components/landing/pricing';
 import { Reveal } from '@/components/landing/reveal';
 import { Button } from '@/components/ui/button';
@@ -352,6 +353,11 @@ export default function Welcome() {
                         </div>
                     </section>
 
+                    {/* Historia con fotos */}
+                    <section className="mx-auto max-w-6xl px-6 py-24">
+                        <PhotoStory />
+                    </section>
+
                     {/* Cómo funciona */}
                     <section
                         id="como-funciona"
@@ -522,7 +528,17 @@ export default function Welcome() {
                                 </a>
                             ))}
                         </nav>
-                        <span>Hecho con Laravel y React</span>
+                        <span>
+                            Hecho con Laravel y React · Fotos de{' '}
+                            <a
+                                href="https://unsplash.com"
+                                target="_blank"
+                                rel="noreferrer"
+                                className="underline hover:text-foreground"
+                            >
+                                Unsplash
+                            </a>
+                        </span>
                     </div>
                 </footer>
 
