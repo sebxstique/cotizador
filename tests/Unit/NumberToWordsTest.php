@@ -1,0 +1,22 @@
+<?php
+
+use App\Support\NumberToWords;
+
+test('escribe el valor en letras', function (float $amount, string $words) {
+    expect(NumberToWords::pesos($amount))->toBe($words);
+})->with([
+    [0, 'CERO PESOS M/CTE'],
+    [1, 'UN PESO M/CTE'],
+    [21, 'VEINTIÚN PESOS M/CTE'],
+    [100, 'CIEN PESOS M/CTE'],
+    [101, 'CIENTO UN PESOS M/CTE'],
+    [1000, 'MIL PESOS M/CTE'],
+    [21000, 'VEINTIÚN MIL PESOS M/CTE'],
+    [101000, 'CIENTO UN MIL PESOS M/CTE'],
+    [216000, 'DOSCIENTOS DIECISÉIS MIL PESOS M/CTE'],
+    [1000000, 'UN MILLÓN DE PESOS M/CTE'],
+    [1250000, 'UN MILLÓN DOSCIENTOS CINCUENTA MIL PESOS M/CTE'],
+    [2000000, 'DOS MILLONES DE PESOS M/CTE'],
+    [21345678, 'VEINTIÚN MILLONES TRESCIENTOS CUARENTA Y CINCO MIL SEISCIENTOS SETENTA Y OCHO PESOS M/CTE'],
+    [479320.5, 'CUATROCIENTOS SETENTA Y NUEVE MIL TRESCIENTOS VEINTE PESOS CON 50/100 M/CTE'],
+]);

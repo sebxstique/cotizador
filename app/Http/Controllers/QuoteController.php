@@ -7,11 +7,13 @@ use App\Enums\TaxType;
 use App\Models\Client;
 use App\Models\Quote;
 use App\Models\QuoteItem;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
@@ -208,6 +210,20 @@ class QuoteController extends Controller
         abort_unless($quote->user_id === $request->user()->id, 403);
 
         return $quote->toPdf()->download("cotizacion-{$quote->number}.pdf");
+    }
+
+    // Cuenta de cobro de una cotización aceptada
+    public function collection(Request $request, Quote $quote): Response
+    {
+        abort_unless($quote->user_id === $request->user()->id, 403);
+        abort_unless($quote->status === QuoteStatus::Accepted, 404);
+
+        $quote->load('client', 'items', 'user.business');
+
+        return Pdf::loadView('pdf.collection', [
+            'quote' => $quote,
+            'date' => Date::now()->translatedFormat('j \d\e F \d\e Y'),
+        ])->download("cuenta-de-cobro-{$quote->number}.pdf");
     }
 
     // Marca como enviada y abre WhatsApp

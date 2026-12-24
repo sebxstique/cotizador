@@ -8,6 +8,7 @@ import {
     Mail,
     Pencil,
     Phone,
+    Receipt,
     Trash2,
     X,
 } from 'lucide-react';
@@ -181,6 +182,21 @@ export default function ShowQuote({ quote }: Props) {
                                     PDF
                                 </a>
                             </Button>
+                            {quote.status === 'accepted' && (
+                                <Button
+                                    className="bg-brand text-white hover:opacity-90"
+                                    asChild
+                                >
+                                    <a
+                                        href={quoteRoutes.collection.url(
+                                            quote.id,
+                                        )}
+                                    >
+                                        <Receipt />
+                                        Cuenta de cobro
+                                    </a>
+                                </Button>
+                            )}
                         </div>
                     </div>
                 </div>

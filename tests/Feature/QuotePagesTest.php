@@ -111,3 +111,33 @@ test('copiar el enlace la marca como enviada', function () {
         ->patch("/quotes/{$quote->id}/sent")
         ->assertForbidden();
 });
+
+test('la cuenta de cobro solo existe para cotizaciones aceptadas', function () {
+    $user = User::factory()->create();
+    $quote = makeQuote($user);
+
+    $this->actingAs($user)->get("/quotes/{$quote->id}/cuenta-de-cobro")->assertNotFound();
+
+    $quote->recordResponse(QuoteStatus::Accepted, ['name' => 'Laura', 'document' => '123456'], '127.0.0.1', null);
+
+    $this->actingAs($user)
+        ->get("/quotes/{$quote->id}/cuenta-de-cobro")
+        ->assertOk()
+        ->assertHeader('content-type', 'application/pdf');
+
+    $this->actingAs(User::factory()->create())
+        ->get("/quotes/{$quote->id}/cuenta-de-cobro")
+        ->assertForbidden();
+});
+
+test('la cuenta de cobro incluye el valor en letras', function () {
+    $quote = makeQuote(User::factory()->create());
+    $quote->recordResponse(QuoteStatus::Accepted, ['name' => 'Laura'], null, null);
+    $quote->load('client', 'items', 'user.business');
+
+    $html = view('pdf.collection', ['quote' => $quote, 'date' => '24 de diciembre de 2026'])->render();
+
+    // makeQuote(): 2 x 10.000 + 19 % = 23.800
+    expect($html)->toContain('CUENTA DE COBRO No. 1')
+        ->toContain('VEINTITRÉS MIL OCHOCIENTOS PESOS M/CTE');
+});
