@@ -35,15 +35,26 @@ export default function Index({ clients }: { clients: Client[] }) {
             <Head title="Clientes" />
 
             <div className="flex flex-col gap-6 p-4">
-                <form onSubmit={submit} className="grid gap-4 md:grid-cols-4 md:items-start">
+                <form
+                    onSubmit={submit}
+                    className="grid gap-4 md:grid-cols-4 md:items-start"
+                >
                     {fields.map(({ key, label }) => (
                         <div key={key} className="grid gap-2">
                             <Label htmlFor={key}>{label}</Label>
-                            <Input id={key} value={data[key]} onChange={(e) => setData(key, e.target.value)} />
+                            <Input
+                                id={key}
+                                value={data[key]}
+                                onChange={(e) => setData(key, e.target.value)}
+                            />
                             <InputError message={errors[key]} />
                         </div>
                     ))}
-                    <Button type="submit" disabled={processing} className="md:mt-6">
+                    <Button
+                        type="submit"
+                        disabled={processing}
+                        className="md:mt-6"
+                    >
                         Guardar
                     </Button>
                 </form>
@@ -52,7 +63,9 @@ export default function Index({ clients }: { clients: Client[] }) {
                     <thead>
                         <tr className="border-b">
                             {fields.map(({ key, label }) => (
-                                <th key={key} className="py-2">{label}</th>
+                                <th key={key} className="py-2">
+                                    {label}
+                                </th>
                             ))}
                         </tr>
                     </thead>

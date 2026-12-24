@@ -7,10 +7,15 @@ import { Label } from '@/components/ui/label';
 
 type Props = {
     clients: { id: number; name: string }[];
-    quotes: { id: number; client: string; total: number; whatsapp: string; }[];
+    quotes: { id: number; client: string; total: number; whatsapp: string }[];
 };
 
-const emptyItem = { description: '', quantity: '1', unit_price: '', tax_rate: '0' };
+const emptyItem = {
+    description: '',
+    quantity: '1',
+    unit_price: '',
+    tax_rate: '0',
+};
 
 const columns = [
     { key: 'description', label: 'Descripción', type: 'text' },
@@ -19,7 +24,10 @@ const columns = [
     { key: 'tax_rate', label: 'Impuesto %', type: 'number' },
 ] as const;
 
-const money = new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP' });
+const money = new Intl.NumberFormat('es-CO', {
+    style: 'currency',
+    currency: 'COP',
+});
 
 export default function Index({ clients, quotes }: Props) {
     const { data, setData, post, processing, errors, reset } = useForm({
@@ -30,12 +38,25 @@ export default function Index({ clients, quotes }: Props) {
     const allErrors = errors as Record<string, string>;
 
     const total = data.items.reduce(
-        (sum, i) => sum + Number(i.quantity) * Number(i.unit_price) * (1 + Number(i.tax_rate) / 100),
+        (sum, i) =>
+            sum +
+            Number(i.quantity) *
+                Number(i.unit_price) *
+                (1 + Number(i.tax_rate) / 100),
         0,
     );
 
-    const setItem = (index: number, key: keyof typeof emptyItem, value: string) =>
-        setData('items', data.items.map((item, i) => (i === index ? { ...item, [key]: value } : item)));
+    const setItem = (
+        index: number,
+        key: keyof typeof emptyItem,
+        value: string,
+    ) =>
+        setData(
+            'items',
+            data.items.map((item, i) =>
+                i === index ? { ...item, [key]: value } : item,
+            ),
+        );
 
     const submit = (e: FormEvent) => {
         e.preventDefault();
@@ -54,12 +75,16 @@ export default function Index({ clients, quotes }: Props) {
                             <select
                                 id="client_id"
                                 value={data.client_id}
-                                onChange={(e) => setData('client_id', e.target.value)}
-                                className="bg-background h-9 rounded-md border px-3 text-sm"
+                                onChange={(e) =>
+                                    setData('client_id', e.target.value)
+                                }
+                                className="h-9 rounded-md border bg-background px-3 text-sm"
                             >
                                 <option value="">Seleccione...</option>
                                 {clients.map((c) => (
-                                    <option key={c.id} value={c.id}>{c.name}</option>
+                                    <option key={c.id} value={c.id}>
+                                        {c.name}
+                                    </option>
                                 ))}
                             </select>
                             <InputError message={errors.client_id} />
@@ -70,14 +95,19 @@ export default function Index({ clients, quotes }: Props) {
                                 id="valid_until"
                                 type="date"
                                 value={data.valid_until}
-                                onChange={(e) => setData('valid_until', e.target.value)}
+                                onChange={(e) =>
+                                    setData('valid_until', e.target.value)
+                                }
                             />
                             <InputError message={errors.valid_until} />
                         </div>
                     </div>
 
                     {data.items.map((item, index) => (
-                        <div key={index} className="grid gap-2 md:grid-cols-[3fr_1fr_1fr_1fr_auto] md:items-start">
+                        <div
+                            key={index}
+                            className="grid gap-2 md:grid-cols-[3fr_1fr_1fr_1fr_auto] md:items-start"
+                        >
                             {columns.map(({ key, label, type }) => (
                                 <div key={key} className="grid gap-1">
                                     <Input
@@ -86,16 +116,29 @@ export default function Index({ clients, quotes }: Props) {
                                         aria-label={label}
                                         placeholder={label}
                                         value={item[key]}
-                                        onChange={(e) => setItem(index, key, e.target.value)}
+                                        onChange={(e) =>
+                                            setItem(index, key, e.target.value)
+                                        }
                                     />
-                                    <InputError message={allErrors[`items.${index}.${key}`]} />
+                                    <InputError
+                                        message={
+                                            allErrors[`items.${index}.${key}`]
+                                        }
+                                    />
                                 </div>
                             ))}
                             <Button
                                 type="button"
                                 variant="outline"
                                 disabled={data.items.length === 1}
-                                onClick={() => setData('items', data.items.filter((_, i) => i !== index))}
+                                onClick={() =>
+                                    setData(
+                                        'items',
+                                        data.items.filter(
+                                            (_, i) => i !== index,
+                                        ),
+                                    )
+                                }
                             >
                                 Quitar
                             </Button>
@@ -103,11 +146,24 @@ export default function Index({ clients, quotes }: Props) {
                     ))}
 
                     <div className="flex items-center justify-between">
-                        <Button type="button" variant="outline" onClick={() => setData('items', [...data.items, { ...emptyItem }])}>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() =>
+                                setData('items', [
+                                    ...data.items,
+                                    { ...emptyItem },
+                                ])
+                            }
+                        >
                             Agregar ítem
                         </Button>
-                        <span className="font-semibold">Total: {money.format(total)}</span>
-                        <Button type="submit" disabled={processing}>Guardar cotización</Button>
+                        <span className="font-semibold">
+                            Total: {money.format(total)}
+                        </span>
+                        <Button type="submit" disabled={processing}>
+                            Guardar cotización
+                        </Button>
                     </div>
                 </form>
 
@@ -127,8 +183,20 @@ export default function Index({ clients, quotes }: Props) {
                                 <td>{q.client}</td>
                                 <td>{money.format(q.total)}</td>
                                 <td>
-                                    <a href={`/quotes/${q.id}/pdf`} className="underline">Descargar</a>
-                                    <a href={q.whatsapp} target="_blank" rel="noreferrer" className="ml-4 underline">WhatsApp</a>
+                                    <a
+                                        href={`/quotes/${q.id}/pdf`}
+                                        className="underline"
+                                    >
+                                        Descargar
+                                    </a>
+                                    <a
+                                        href={q.whatsapp}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        className="ml-4 underline"
+                                    >
+                                        WhatsApp
+                                    </a>
                                 </td>
                             </tr>
                         ))}
