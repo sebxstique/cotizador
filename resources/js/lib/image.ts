@@ -13,6 +13,17 @@ export async function shrinkImage(file: File): Promise<File> {
     });
 
     const scale = Math.min(1, MAX_SIZE / Math.max(bitmap.width, bitmap.height));
+
+    // Ya es pequeña y en un formato válido: se sube tal cual
+    if (
+        scale === 1 &&
+        ['image/png', 'image/jpeg'].includes(file.type) &&
+        file.size <= 300 * 1024
+    ) {
+        bitmap.close();
+
+        return file;
+    }
     const canvas = document.createElement('canvas');
     canvas.width = Math.round(bitmap.width * scale);
     canvas.height = Math.round(bitmap.height * scale);

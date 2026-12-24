@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use Carbon\CarbonImmutable;
+use Illuminate\Foundation\Console\ServeCommand;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\ServiceProvider;
@@ -24,6 +25,20 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->configureDefaults();
+        $this->configureLocalServer();
+    }
+
+    /**
+     * En Windows, PHP toma la carpeta temporal de TEMP/TMP. "artisan serve" no las pasa
+     * al servidor, PHP intenta usar C:\WINDOWS y toda subida de archivos falla (error 6).
+     */
+    protected function configureLocalServer(): void
+    {
+        ServeCommand::$passthroughVariables = array_values(array_unique([
+            ...ServeCommand::$passthroughVariables,
+            'TEMP',
+            'TMP',
+        ]));
     }
 
     /**

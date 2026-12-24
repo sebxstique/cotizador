@@ -47,8 +47,7 @@ class BusinessController extends Controller
             'payment_notes' => ['nullable', 'string', 'max:255'],
             'logo' => ['nullable', 'image', 'mimes:png,jpg,jpeg', 'max:1024'],
         ], [
-            // "uploaded" falla cuando PHP descarta el archivo por superar upload_max_filesize
-            'logo.uploaded' => 'El archivo pesa más de lo que acepta el servidor ('.ini_get('upload_max_filesize').'B). Prueba con una imagen más liviana.',
+            'logo.uploaded' => $this->uploadErrorMessage($request),
             'logo.image' => 'El logo debe ser una imagen PNG o JPG.',
             'logo.mimes' => 'El logo debe ser una imagen PNG o JPG.',
             'logo.max' => 'El logo debe pesar máximo 1 MB.',
@@ -76,5 +75,17 @@ class BusinessController extends Controller
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Negocio actualizado.']);
 
         return to_route('business.edit');
+    }
+
+    /** Mensaje según el error real con el que PHP rechazó el archivo */
+    private function uploadErrorMessage(Request $request): string
+    {
+        $error = $request->file('logo')?->getError();
+
+        if (in_array($error, [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true)) {
+            return 'El archivo pesa más de lo que acepta el servidor ('.ini_get('upload_max_filesize').'B). Prueba con una imagen más liviana.';
+        }
+
+        return "El servidor no pudo recibir el archivo (código {$error}). Intenta de nuevo.";
     }
 }

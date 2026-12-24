@@ -4,6 +4,7 @@ use App\Enums\QuoteStatus;
 use App\Models\Business;
 use App\Models\Quote;
 use App\Models\User;
+use Illuminate\Foundation\Console\ServeCommand;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 
@@ -134,4 +135,23 @@ test('explica cuando PHP rechaza el logo por su tamaño', function () {
     $this->actingAs(User::factory()->create())
         ->put('/settings/business', [...businessForm(), 'logo' => $tooBig])
         ->assertSessionHasErrors(['logo' => 'El archivo pesa más de lo que acepta el servidor ('.ini_get('upload_max_filesize').'B). Prueba con una imagen más liviana.']);
+});
+
+test('explica otros errores de subida sin culpar al tamaño', function () {
+    // Así llega un archivo cuando PHP no tiene carpeta temporal
+    $failed = new UploadedFile(
+        UploadedFile::fake()->image('logo.png')->getPathname(),
+        'logo.png',
+        'image/png',
+        UPLOAD_ERR_NO_TMP_DIR,
+        true,
+    );
+
+    $this->actingAs(User::factory()->create())
+        ->put('/settings/business', [...businessForm(), 'logo' => $failed])
+        ->assertSessionHasErrors(['logo' => 'El servidor no pudo recibir el archivo (código 6). Intenta de nuevo.']);
+});
+
+test('artisan serve pasa la carpeta temporal de Windows al servidor', function () {
+    expect(ServeCommand::$passthroughVariables)->toContain('TEMP', 'TMP');
 });

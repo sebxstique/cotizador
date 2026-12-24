@@ -131,7 +131,9 @@ export default function BusinessSettings({
             setData('logo', small);
             setPreview(URL.createObjectURL(small));
             setLogoInfo(
-                `Listo: ${formatBytes(file.size)} → ${formatBytes(small.size)}. Guarda para aplicarlo.`,
+                small === file
+                    ? `Listo (${formatBytes(file.size)}). Guarda para aplicarlo.`
+                    : `Listo: ${formatBytes(file.size)} → ${formatBytes(small.size)}. Guarda para aplicarlo.`,
             );
         } catch (error) {
             setData('logo', null);
