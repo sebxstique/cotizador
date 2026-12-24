@@ -1,8 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { motion } from 'motion/react';
 import type { ReactNode } from 'react';
-import { cn } from '@/lib/utils';
 
-// Aparece suavemente al entrar en pantalla
+// Aparece suavemente al entrar en pantalla, una sola vez
 export function Reveal({
     children,
     delay = 0,
@@ -12,44 +11,19 @@ export function Reveal({
     delay?: number;
     className?: string;
 }) {
-    const ref = useRef<HTMLDivElement>(null);
-    const [visible, setVisible] = useState(false);
-
-    useEffect(() => {
-        const element = ref.current;
-
-        if (!element) {
-            return;
-        }
-
-        const observer = new IntersectionObserver(
-            ([entry]) => {
-                if (entry.isIntersecting) {
-                    setVisible(true);
-                    observer.disconnect();
-                }
-            },
-            { threshold: 0.15 },
-        );
-
-        observer.observe(element);
-
-        return () => observer.disconnect();
-    }, []);
-
     return (
-        <div
-            ref={ref}
-            style={{ transitionDelay: `${delay}ms` }}
-            className={cn(
-                'transition-all duration-700 ease-out motion-reduce:transition-none',
-                visible
-                    ? 'translate-y-0 opacity-100'
-                    : 'translate-y-6 opacity-0 motion-reduce:translate-y-0 motion-reduce:opacity-100',
-                className,
-            )}
+        <motion.div
+            initial={{ opacity: 0, y: 28 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, amount: 0.15 }}
+            transition={{
+                duration: 0.6,
+                ease: [0.22, 1, 0.36, 1],
+                delay: delay / 1000,
+            }}
+            className={className}
         >
             {children}
-        </div>
+        </motion.div>
     );
 }

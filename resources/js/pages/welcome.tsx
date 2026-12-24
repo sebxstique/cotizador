@@ -14,6 +14,7 @@ import {
     Smartphone,
     X,
 } from 'lucide-react';
+import { motion } from 'motion/react';
 import { useEffect, useState } from 'react';
 import AppLogoIcon from '@/components/app-logo-icon';
 import { BusinessExamples } from '@/components/landing/business-examples';
@@ -195,7 +196,15 @@ export default function Welcome() {
                         <div className="absolute -top-40 left-1/2 size-[44rem] -translate-x-1/2 rounded-full bg-violet-400/20 blur-3xl dark:bg-violet-600/20" />
 
                         <div className="relative mx-auto grid max-w-6xl items-center gap-16 px-6 pt-12 pb-24 lg:grid-cols-2 lg:pt-20">
-                            <div className="space-y-7 text-center lg:text-left">
+                            <motion.div
+                                className="space-y-7 text-center lg:text-left"
+                                initial={{ opacity: 0, y: 24 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                transition={{
+                                    duration: 0.7,
+                                    ease: [0.22, 1, 0.36, 1],
+                                }}
+                            >
                                 <span className="inline-flex items-center gap-2 rounded-full border bg-card px-3 py-1 text-sm font-medium shadow-sm">
                                     <span className="size-2 rounded-full bg-emerald-500" />
                                     Hecho para pequeños negocios en Colombia
@@ -249,9 +258,19 @@ export default function Welcome() {
                                         </li>
                                     ))}
                                 </ul>
-                            </div>
+                            </motion.div>
 
-                            <PhoneDemo />
+                            <motion.div
+                                initial={{ opacity: 0, scale: 0.9, y: 30 }}
+                                animate={{ opacity: 1, scale: 1, y: 0 }}
+                                transition={{
+                                    duration: 0.8,
+                                    delay: 0.2,
+                                    ease: [0.22, 1, 0.36, 1],
+                                }}
+                            >
+                                <PhoneDemo />
+                            </motion.div>
                         </div>
                     </section>
 

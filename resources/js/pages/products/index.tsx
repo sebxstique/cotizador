@@ -1,7 +1,11 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { Package, Pencil, Plus, SearchX, Trash2 } from 'lucide-react';
+import { Package, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { EmptyState } from '@/components/empty-state';
+import {
+    CatalogIllustration,
+    NoResultsIllustration,
+} from '@/components/illustrations';
 import { PageHeader } from '@/components/page-header';
 import { Pagination } from '@/components/pagination';
 import type { Paginated } from '@/components/pagination';
@@ -65,7 +69,7 @@ export default function Index({
 
                 {products.total === 0 && !search ? (
                     <EmptyState
-                        icon={Package}
+                        illustration={<CatalogIllustration />}
                         title="Arma tu catálogo"
                         text="Guarda lo que vendes una sola vez y agrégalo a cualquier cotización escribiendo su nombre."
                         action={newProductButton}
@@ -79,7 +83,7 @@ export default function Index({
 
                         {products.data.length === 0 ? (
                             <EmptyState
-                                icon={SearchX}
+                                illustration={<NoResultsIllustration />}
                                 title="Sin resultados"
                                 text={`No hay productos que coincidan con "${search}".`}
                             />

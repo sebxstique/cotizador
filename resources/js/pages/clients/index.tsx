@@ -1,15 +1,11 @@
 import { Head, Link, router } from '@inertiajs/react';
-import {
-    Mail,
-    Pencil,
-    Phone,
-    Plus,
-    SearchX,
-    Trash2,
-    Users,
-} from 'lucide-react';
+import { Mail, Pencil, Phone, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { EmptyState } from '@/components/empty-state';
+import {
+    ClientsIllustration,
+    NoResultsIllustration,
+} from '@/components/illustrations';
 import { PageHeader } from '@/components/page-header';
 import { Pagination } from '@/components/pagination';
 import type { Paginated } from '@/components/pagination';
@@ -80,7 +76,7 @@ export default function Index({
 
                 {clients.total === 0 && !search ? (
                     <EmptyState
-                        icon={Users}
+                        illustration={<ClientsIllustration />}
                         title="Agrega tu primer cliente"
                         text="Guarda su celular para enviarle cotizaciones por WhatsApp con un clic."
                         action={newClientButton}
@@ -94,7 +90,7 @@ export default function Index({
 
                         {clients.data.length === 0 ? (
                             <EmptyState
-                                icon={SearchX}
+                                illustration={<NoResultsIllustration />}
                                 title="Sin resultados"
                                 text={`No encontramos clientes que coincidan con "${search}".`}
                             />

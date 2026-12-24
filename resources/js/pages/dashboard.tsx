@@ -13,6 +13,8 @@ import {
     Trophy,
     UserPlus,
 } from 'lucide-react';
+import { motion } from 'motion/react';
+import { AnimatedNumber } from '@/components/animated-number';
 import { MonthlyChart } from '@/components/dashboard/monthly-chart';
 import type { MonthData } from '@/components/dashboard/monthly-chart';
 import { QuoteStatusBadge } from '@/components/quote-status-badge';
@@ -102,31 +104,32 @@ export default function Dashboard({
     const tiles = [
         {
             label: 'Cotizado este mes',
-            value: money.format(stats.quoted_month),
+            value: stats.quoted_month,
+            format: (n: number) => money.format(n),
             hint: `${stats.quotes_month} ${stats.quotes_month === 1 ? 'cotización' : 'cotizaciones'}`,
             icon: TrendingUp,
             tone: 'bg-indigo-100 text-indigo-600 dark:bg-indigo-900/40 dark:text-indigo-300',
         },
         {
             label: 'Aceptado este mes',
-            value: money.format(stats.accepted_month),
+            value: stats.accepted_month,
+            format: (n: number) => money.format(n),
             hint: 'Ventas que ya cerraste',
             icon: Trophy,
             tone: 'bg-emerald-100 text-emerald-600 dark:bg-emerald-900/40 dark:text-emerald-300',
         },
         {
             label: 'Tasa de aceptación',
-            value:
-                stats.acceptance_rate === null
-                    ? '—'
-                    : `${stats.acceptance_rate}%`,
+            value: stats.acceptance_rate,
+            format: (n: number) => `${Math.round(n)}%`,
             hint: 'De las cotizaciones ya cerradas',
             icon: CheckCircle2,
             tone: 'bg-violet-100 text-violet-600 dark:bg-violet-900/40 dark:text-violet-300',
         },
         {
             label: 'Esperando respuesta',
-            value: String(stats.waiting_count),
+            value: stats.waiting_count,
+            format: (n: number) => String(Math.round(n)),
             hint: `${money.format(stats.waiting_total)} por cerrar`,
             icon: Hourglass,
             tone: 'bg-amber-100 text-amber-600 dark:bg-amber-900/40 dark:text-amber-300',
@@ -224,32 +227,48 @@ export default function Dashboard({
                 )}
 
                 <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                    {tiles.map(({ label, value, hint, icon: Icon, tone }) => (
-                        <div
-                            key={label}
-                            className="rounded-2xl border bg-card p-5 shadow-sm"
-                        >
-                            <div className="flex items-center justify-between">
-                                <p className="text-sm font-medium text-muted-foreground">
-                                    {label}
-                                </p>
-                                <span
-                                    className={cn(
-                                        'flex size-9 items-center justify-center rounded-xl',
-                                        tone,
+                    {tiles.map(
+                        (
+                            { label, value, format, hint, icon: Icon, tone },
+                            i,
+                        ) => (
+                            <motion.div
+                                key={label}
+                                initial={{ opacity: 0, y: 12 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                transition={{ delay: i * 0.07, duration: 0.35 }}
+                                whileHover={{ y: -3 }}
+                                className="rounded-2xl border bg-card p-5 shadow-sm transition-shadow hover:shadow-md"
+                            >
+                                <div className="flex items-center justify-between">
+                                    <p className="text-sm font-medium text-muted-foreground">
+                                        {label}
+                                    </p>
+                                    <span
+                                        className={cn(
+                                            'flex size-9 items-center justify-center rounded-xl',
+                                            tone,
+                                        )}
+                                    >
+                                        <Icon className="size-5" />
+                                    </span>
+                                </div>
+                                <p className="mt-3 text-2xl font-bold tracking-tight">
+                                    {value === null ? (
+                                        '—'
+                                    ) : (
+                                        <AnimatedNumber
+                                            value={value}
+                                            format={format}
+                                        />
                                     )}
-                                >
-                                    <Icon className="size-5" />
-                                </span>
-                            </div>
-                            <p className="mt-3 text-2xl font-bold tracking-tight">
-                                {value}
-                            </p>
-                            <p className="mt-1 text-xs text-muted-foreground">
-                                {hint}
-                            </p>
-                        </div>
-                    ))}
+                                </p>
+                                <p className="mt-1 text-xs text-muted-foreground">
+                                    {hint}
+                                </p>
+                            </motion.div>
+                        ),
+                    )}
                 </div>
 
                 <div className="grid gap-6 lg:grid-cols-3">

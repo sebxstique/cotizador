@@ -16,6 +16,7 @@ import {
     DropdownMenuContent,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { celebrate } from '@/lib/confetti';
 import { cn } from '@/lib/utils';
 import notificationRoutes from '@/routes/notifications';
 import type { AppNotification } from '@/types/notifications';
@@ -58,6 +59,7 @@ export function NotificationBell() {
         if (unread > previousUnread.current && latest) {
             if (latest.kind === 'accepted') {
                 toast.success(latest.message);
+                celebrate();
             } else {
                 toast.info(latest.message);
             }

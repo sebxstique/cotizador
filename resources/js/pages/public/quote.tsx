@@ -16,6 +16,7 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { celebrate } from '@/lib/confetti';
 import { Label } from '@/components/ui/label';
 import type { Breakdown } from '@/lib/quote';
 import { privacy } from '@/routes';
@@ -114,7 +115,14 @@ export default function PublicQuote({ business, quote }: Props) {
         e.preventDefault();
         post(quoteRoutes.shared.respond.url(quote.public_id), {
             preserveScroll: true,
-            onSuccess: () => setAnswer(null),
+            onSuccess: () => {
+                // Celebra solo cuando el cliente acepta
+                if (data.status === 'accepted') {
+                    celebrate();
+                }
+
+                setAnswer(null);
+            },
         });
     };
 

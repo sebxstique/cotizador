@@ -1,4 +1,5 @@
 import { CheckCheck, CheckCircle2, FileText } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useState } from 'react';
 import { QuoteStatusBadge } from '@/components/quote-status-badge';
 import { cn } from '@/lib/utils';
@@ -54,25 +55,63 @@ export function PhoneDemo() {
             <div className="relative mx-auto w-64 rounded-[2.5rem] border-8 border-slate-900 bg-slate-900 shadow-2xl sm:w-72 dark:border-slate-700">
                 <div className="absolute top-0 left-1/2 z-10 h-5 w-24 -translate-x-1/2 rounded-b-2xl bg-slate-900 dark:bg-slate-700" />
                 <div className="h-[30rem] overflow-hidden rounded-[2rem] bg-white text-slate-900">
-                    {step === 0 ? <ChatScreen /> : <QuoteScreen step={step} />}
+                    <AnimatePresence mode="wait" initial={false}>
+                        <motion.div
+                            key={step === 0 ? 'chat' : 'quote'}
+                            initial={{ opacity: 0, x: 40 }}
+                            animate={{ opacity: 1, x: 0 }}
+                            exit={{ opacity: 0, x: -40 }}
+                            transition={{ duration: 0.35, ease: 'easeOut' }}
+                            className="h-full"
+                        >
+                            {step === 0 ? (
+                                <ChatScreen />
+                            ) : (
+                                <QuoteScreen step={step} />
+                            )}
+                        </motion.div>
+                    </AnimatePresence>
                 </div>
             </div>
 
             {/* Tarjeta del panel del negocio */}
-            <div className="absolute -bottom-6 -left-4 w-56 rounded-2xl border bg-card p-4 shadow-xl transition-all duration-500 sm:-left-12">
+            <motion.div
+                className="absolute -bottom-6 -left-4 w-56 rounded-2xl border bg-card p-4 shadow-xl sm:-left-12"
+                // Flota suavemente para llamar la atención
+                animate={{ y: [0, -8, 0] }}
+                transition={{
+                    duration: 4,
+                    repeat: Infinity,
+                    ease: 'easeInOut',
+                }}
+            >
                 <div className="flex items-center justify-between gap-2">
                     <span className="text-sm font-semibold">
                         Cotización No. 24
                     </span>
-                    <QuoteStatusBadge
-                        status={current.status}
-                        label={current.label}
-                    />
+                    <AnimatePresence mode="wait">
+                        <motion.span
+                            key={current.status}
+                            initial={{ scale: 0.6, opacity: 0 }}
+                            animate={{ scale: 1, opacity: 1 }}
+                            exit={{ scale: 0.6, opacity: 0 }}
+                            transition={{
+                                type: 'spring',
+                                stiffness: 400,
+                                damping: 20,
+                            }}
+                        >
+                            <QuoteStatusBadge
+                                status={current.status}
+                                label={current.label}
+                            />
+                        </motion.span>
+                    </AnimatePresence>
                 </div>
                 <p className="mt-2 text-xs text-muted-foreground">
                     {current.note}
                 </p>
-            </div>
+            </motion.div>
         </div>
     );
 }

@@ -1,3 +1,4 @@
+import { motion } from 'motion/react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -140,15 +141,22 @@ export function MonthlyChart({ months }: { months: MonthData[] }) {
                                             hovered === i && 'bg-muted/60',
                                         )}
                                     >
-                                        {series.map((s) => (
-                                            <div
+                                        {series.map((s, si) => (
+                                            // Las barras crecen desde la base, mes por mes
+                                            <motion.div
                                                 key={s.key}
                                                 className={cn(
-                                                    'w-1/2 max-w-5 rounded-t-[4px] transition-all duration-500',
+                                                    'w-1/2 max-w-5 rounded-t-[4px]',
                                                     s.color,
                                                 )}
-                                                style={{
+                                                initial={{ height: 0 }}
+                                                animate={{
                                                     height: `${max > 0 ? (m[s.key] / max) * 100 : 0}%`,
+                                                }}
+                                                transition={{
+                                                    duration: 0.6,
+                                                    ease: 'easeOut',
+                                                    delay: i * 0.06 + si * 0.04,
                                                 }}
                                             />
                                         ))}

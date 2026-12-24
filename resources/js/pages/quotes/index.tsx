@@ -1,7 +1,11 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { ChevronRight, Eye, FileText, Plus, SearchX } from 'lucide-react';
+import { ChevronRight, Eye, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { EmptyState } from '@/components/empty-state';
+import {
+    QuotesIllustration,
+    NoResultsIllustration,
+} from '@/components/illustrations';
 import { PageHeader } from '@/components/page-header';
 import { PdfPreviewDialog } from '@/components/pdf-preview-dialog';
 import { Pagination } from '@/components/pagination';
@@ -83,7 +87,7 @@ export default function Index({ quotes, search, status, counts }: Props) {
 
                 {counts.all === 0 && !search ? (
                     <EmptyState
-                        icon={FileText}
+                        illustration={<QuotesIllustration />}
                         title="Crea tu primera cotización"
                         text="Agrega los ítems, el total se calcula solo y la envías por WhatsApp con un clic."
                         action={newQuoteButton}
@@ -136,7 +140,7 @@ export default function Index({ quotes, search, status, counts }: Props) {
 
                         {quotes.data.length === 0 ? (
                             <EmptyState
-                                icon={SearchX}
+                                illustration={<NoResultsIllustration />}
                                 title="Sin resultados"
                                 text={
                                     filtered
