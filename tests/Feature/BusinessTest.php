@@ -120,3 +120,18 @@ test('el número de documento debe tener solo dígitos', function () {
         ->put('/settings/business', [...businessForm(), 'document_type' => 'cc', 'document_number' => '12AB45'])
         ->assertSessionHasErrors('document_number');
 });
+
+test('explica cuando PHP rechaza el logo por su tamaño', function () {
+    // Así llega un archivo que supera upload_max_filesize
+    $tooBig = new UploadedFile(
+        UploadedFile::fake()->image('logo.png')->getPathname(),
+        'logo.png',
+        'image/png',
+        UPLOAD_ERR_INI_SIZE,
+        true,
+    );
+
+    $this->actingAs(User::factory()->create())
+        ->put('/settings/business', [...businessForm(), 'logo' => $tooBig])
+        ->assertSessionHasErrors(['logo' => 'El archivo pesa más de lo que acepta el servidor ('.ini_get('upload_max_filesize').'B). Prueba con una imagen más liviana.']);
+});

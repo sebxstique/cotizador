@@ -1,5 +1,6 @@
 import { Head, useForm } from '@inertiajs/react';
 import { CheckCircle2 } from 'lucide-react';
+import { useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { DocumentFields } from '@/components/document-fields';
 import Heading from '@/components/heading';
@@ -7,6 +8,7 @@ import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { formatBytes, shrinkImage } from '@/lib/image';
 import { cn } from '@/lib/utils';
 import { edit, update } from '@/routes/business';
 
@@ -110,6 +112,33 @@ export default function BusinessSettings({
             logo: null,
         },
     );
+
+    const [preview, setPreview] = useState<string | null>(null);
+    const [logoInfo, setLogoInfo] = useState<string | null>(null);
+    const [logoError, setLogoError] = useState<string | null>(null);
+
+    // Reduce la imagen antes de subirla para no chocar con el límite de PHP
+    const chooseLogo = async (file: File | undefined) => {
+        setLogoError(null);
+        setLogoInfo(null);
+
+        if (!file) {
+            return;
+        }
+
+        try {
+            const small = await shrinkImage(file);
+            setData('logo', small);
+            setPreview(URL.createObjectURL(small));
+            setLogoInfo(
+                `Listo: ${formatBytes(file.size)} → ${formatBytes(small.size)}. Guarda para aplicarlo.`,
+            );
+        } catch (error) {
+            setData('logo', null);
+            setPreview(null);
+            setLogoError((error as Error).message);
+        }
+    };
 
     const submit = (e: FormEvent) => {
         e.preventDefault();
@@ -235,26 +264,32 @@ export default function BusinessSettings({
                     </div>
                 </Section>
 
-                <Section title="Logo" description="PNG o JPG, máximo 1 MB.">
-                    {logo && (
+                <Section
+                    title="Logo"
+                    description="Sube cualquier imagen; la reducimos automáticamente para que pese poco."
+                >
+                    {(preview ?? logo) && (
                         <img
-                            src={logo}
-                            alt="Logo actual"
+                            src={preview ?? logo ?? undefined}
+                            alt={preview ? 'Logo nuevo' : 'Logo actual'}
                             className="h-16 w-fit rounded-lg border object-contain p-1"
                         />
                     )}
                     <Input
                         id="logo"
                         type="file"
-                        accept="image/png,image/jpeg"
-                        onChange={(e) =>
-                            setData('logo', e.target.files?.[0] ?? null)
-                        }
+                        accept="image/*"
+                        onChange={(e) => chooseLogo(e.target.files?.[0])}
                     />
+                    {logoInfo && (
+                        <p className="text-xs text-muted-foreground">
+                            {logoInfo}
+                        </p>
+                    )}
                     {progress && (
                         <progress value={progress.percentage} max="100" />
                     )}
-                    <InputError message={errors.logo} />
+                    <InputError message={logoError ?? errors.logo} />
                 </Section>
 
                 <Button

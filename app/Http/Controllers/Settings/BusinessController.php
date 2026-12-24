@@ -46,6 +46,12 @@ class BusinessController extends Controller
             'bank_account_number' => ['nullable', 'string', 'max:30'],
             'payment_notes' => ['nullable', 'string', 'max:255'],
             'logo' => ['nullable', 'image', 'mimes:png,jpg,jpeg', 'max:1024'],
+        ], [
+            // "uploaded" falla cuando PHP descarta el archivo por superar upload_max_filesize
+            'logo.uploaded' => 'El archivo pesa más de lo que acepta el servidor ('.ini_get('upload_max_filesize').'B). Prueba con una imagen más liviana.',
+            'logo.image' => 'El logo debe ser una imagen PNG o JPG.',
+            'logo.mimes' => 'El logo debe ser una imagen PNG o JPG.',
+            'logo.max' => 'El logo debe pesar máximo 1 MB.',
         ]);
 
         $business = $request->user()->business()->updateOrCreate([], Arr::except($data, 'logo'));
