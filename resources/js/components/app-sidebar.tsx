@@ -1,5 +1,5 @@
 import { Link } from '@inertiajs/react';
-import { FileText, LayoutGrid, Users } from 'lucide-react';
+import { FileText, LayoutGrid, Plus, Users } from 'lucide-react';
 import AppLogo from '@/components/app-logo';
 import { NavMain } from '@/components/nav-main';
 import { NavUser } from '@/components/nav-user';
@@ -44,6 +44,18 @@ export function AppSidebar() {
                         <SidebarMenuButton size="lg" asChild>
                             <Link href={dashboard()} prefetch>
                                 <AppLogo />
+                            </Link>
+                        </SidebarMenuButton>
+                    </SidebarMenuItem>
+                    <SidebarMenuItem className="mt-2">
+                        <SidebarMenuButton
+                            asChild
+                            tooltip={{ children: 'Nueva cotización' }}
+                            className="bg-brand h-10 justify-center font-semibold text-white shadow-md shadow-violet-500/25 transition hover:text-white hover:opacity-90 active:text-white"
+                        >
+                            <Link href={quotes.index()} prefetch>
+                                <Plus />
+                                <span>Nueva cotización</span>
                             </Link>
                         </SidebarMenuButton>
                     </SidebarMenuItem>
