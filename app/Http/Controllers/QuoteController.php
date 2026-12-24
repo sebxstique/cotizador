@@ -4,15 +4,19 @@ namespace App\Http\Controllers;
 
 use App\Models\Quote;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Barryvdh\DomPDF\PDF as DomPdf;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
+use Inertia\Response as InertiaResponse;
 
 class QuoteController extends Controller
 {
-    public function index(Request $request)
+    public function index(Request $request): InertiaResponse
     {
         $quotes = $request->user()->quotes()->with('client', 'items')->latest()->get()
             ->map(fn ($quote) => [
@@ -30,7 +34,7 @@ class QuoteController extends Controller
         ]);
     }
 
-    public function store(Request $request)
+    public function store(Request $request): RedirectResponse
     {
         $data = $request->validate([
             'client_id' => ['required', Rule::exists('clients', 'id')->where('user_id', $request->user()->id)],
@@ -51,7 +55,7 @@ class QuoteController extends Controller
         return back();
     }
 
-    public function pdf(Request $request, Quote $quote)
+    public function pdf(Request $request, Quote $quote): Response
     {
         abort_unless($quote->user_id === $request->user()->id, 403);
 
@@ -59,12 +63,12 @@ class QuoteController extends Controller
     }
 
     // Acceso público con enlace firmado
-    public function shared(Quote $quote)
+    public function shared(Quote $quote): Response
     {
         return $this->makePdf($quote)->stream("cotizacion-{$quote->id}.pdf");
     }
 
-    private function makePdf(Quote $quote)
+    private function makePdf(Quote $quote): DomPdf
     {
         $quote->load('client', 'items', 'user');
 
@@ -76,7 +80,7 @@ class QuoteController extends Controller
 
     private function whatsappUrl(Quote $quote): string
     {
-        $phone = preg_replace('/\D/', '', $quote->client->phone ?? '');
+        $phone = (string) preg_replace('/\D/', '', $quote->client->phone ?? '');
 
         // Celular colombiano sin indicativo
         if (strlen($phone) === 10) {

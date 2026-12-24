@@ -3,12 +3,14 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Client extends Model
 {
     protected $fillable = ['name', 'phone', 'email'];
 
-    public function quotes()
+    /** @return HasMany<Quote, $this> */
+    public function quotes(): HasMany
     {
         return $this->hasMany(Quote::class);
     }
