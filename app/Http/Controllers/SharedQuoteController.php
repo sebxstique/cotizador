@@ -18,11 +18,11 @@ class SharedQuoteController extends Controller
     public function show(Request $request, Quote $quote): InertiaResponse
     {
         // Las visitas del propio dueño no cuentan
-        if ($request->user()?->id !== $quote->user_id) {
-            $quote->markViewed();
-        }
-
         $quote->load('client', 'items', 'user.business');
+
+        if ($request->user()?->id !== $quote->user_id) {
+            $quote->registerView();
+        }
         $business = $quote->user->business;
         $status = $quote->currentStatus();
 

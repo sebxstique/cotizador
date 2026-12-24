@@ -147,6 +147,22 @@
     }
 }
 
+/* Campana que se mueve cuando hay notificaciones sin leer */
+@keyframes wiggle {
+    0%,
+    100% {
+        transform: rotate(0);
+    }
+    20%,
+    60% {
+        transform: rotate(-12deg);
+    }
+    40%,
+    80% {
+        transform: rotate(12deg);
+    }
+}
+
 @layer components {
     /* Degradado de marca: botones destacados, logo y portada */
     .bg-brand {

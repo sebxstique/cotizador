@@ -2,8 +2,10 @@
 
 namespace App\Models;
 
+use App\Enums\QuoteEventType;
 use App\Enums\QuoteStatus;
 use App\Enums\TaxType;
+use App\Notifications\QuoteActivity;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Barryvdh\DomPDF\PDF as DomPdf;
 use Carbon\CarbonImmutable;
@@ -28,6 +30,8 @@ use Illuminate\Support\Str;
  * @property float $withholding_vat_rate
  * @property float $withholding_ica_rate
  * @property CarbonImmutable|null $responded_at
+ * @property CarbonImmutable|null $sent_at
+ * @property CarbonImmutable|null $viewed_at
  * @property string|null $response_name
  * @property string|null $response_document
  * @property string|null $response_note
@@ -53,6 +57,8 @@ class Quote extends Model
             $quote->public_id ??= (string) Str::uuid();
             $quote->status ??= QuoteStatus::Draft;
         });
+
+        static::created(fn (Quote $quote) => $quote->log(QuoteEventType::Created));
     }
 
     /** @return array<string, string> */
@@ -61,7 +67,15 @@ class Quote extends Model
         return [
             'status' => QuoteStatus::class,
             'responded_at' => 'datetime',
+            'sent_at' => 'datetime',
+            'viewed_at' => 'datetime',
         ];
+    }
+
+    /** @return HasMany<QuoteEvent, $this> */
+    public function events(): HasMany
+    {
+        return $this->hasMany(QuoteEvent::class);
     }
 
     /** @return BelongsTo<Client, $this> */
@@ -171,15 +185,55 @@ class Quote extends Model
     public function markSent(): void
     {
         if ($this->status === QuoteStatus::Draft) {
-            $this->changeStatus(QuoteStatus::Sent);
+            $this->status = QuoteStatus::Sent;
+        }
+
+        $this->sent_at ??= Date::now();
+        $this->save();
+        $this->log(QuoteEventType::Sent);
+    }
+
+    /** Visita del cliente al enlace público */
+    public function registerView(): void
+    {
+        $firstView = $this->viewed_at === null;
+        $this->viewed_at ??= Date::now();
+
+        if ($this->status === QuoteStatus::Sent) {
+            $this->status = QuoteStatus::Viewed;
+        }
+
+        $this->save();
+
+        // Una visita cada 30 minutos basta para el historial
+        $recentlyLogged = $this->events()
+            ->where('type', QuoteEventType::Viewed)
+            ->where('created_at', '>=', Date::now()->subMinutes(30))
+            ->exists();
+
+        if (! $recentlyLogged) {
+            $this->log(QuoteEventType::Viewed);
+        }
+
+        if ($firstView) {
+            $this->notifyOwner('viewed', "{$this->client->name} abrió la cotización No. {$this->number}.");
         }
     }
 
-    public function markViewed(): void
+    /** Cantidad de veces que el cliente la ha abierto */
+    public function viewCount(): int
     {
-        if ($this->status === QuoteStatus::Sent) {
-            $this->changeStatus(QuoteStatus::Viewed);
-        }
+        return $this->events()->where('type', QuoteEventType::Viewed)->count();
+    }
+
+    public function log(QuoteEventType $type, ?string $detail = null): void
+    {
+        $this->events()->create(['type' => $type, 'detail' => $detail]);
+    }
+
+    public function notifyOwner(string $kind, string $message): void
+    {
+        $this->user->notify(new QuoteActivity($this, $kind, $message));
     }
 
     /**
@@ -187,7 +241,7 @@ class Quote extends Model
      *
      * @param  array{name?: string|null, document?: string|null, note?: string|null}  $evidence
      */
-    public function recordResponse(QuoteStatus $status, array $evidence, ?string $ip, ?string $userAgent): void
+    public function recordResponse(QuoteStatus $status, array $evidence, ?string $ip, ?string $userAgent, bool $byClient = true): void
     {
         $this->status = $status;
         $this->responded_at = Date::now();
@@ -197,6 +251,23 @@ class Quote extends Model
         $this->response_ip = $ip;
         $this->response_user_agent = $userAgent ? Str::limit($userAgent, 250, '') : null;
         $this->save();
+
+        $accepted = $status === QuoteStatus::Accepted;
+        $this->log(
+            $accepted ? QuoteEventType::Accepted : QuoteEventType::Rejected,
+            $byClient ? ($this->response_name ?? $this->response_note) : 'Marcada por el negocio',
+        );
+
+        // Solo avisa al dueño si respondió el cliente
+        if ($byClient) {
+            $name = $this->response_name ?? $this->client->name;
+            $this->notifyOwner(
+                $status->value,
+                $accepted
+                    ? "¡{$name} aceptó la cotización No. {$this->number}!"
+                    : "{$name} rechazó la cotización No. {$this->number}.",
+            );
+        }
     }
 
     /** @return array{at: string, name: string|null, document: string|null, note: string|null, ip: string|null}|null */

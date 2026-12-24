@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\QuoteEventType;
 use App\Enums\QuoteStatus;
 use App\Enums\TaxType;
 use App\Models\Client;
 use App\Models\Quote;
+use App\Models\QuoteEvent;
 use App\Models\QuoteItem;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Barryvdh\DomPDF\PDF as DomPdf;
@@ -107,6 +109,16 @@ class QuoteController extends Controller
                 'breakdown' => $quote->breakdown(),
                 'public_url' => route('quotes.shared', $quote->public_id),
                 'evidence' => $quote->responseEvidence(),
+                'view_count' => $quote->viewCount(),
+                'events' => $quote->events()->latest('created_at')->latest('id')->take(20)->get()
+                    ->map(fn (QuoteEvent $event) => [
+                        'id' => $event->id,
+                        'type' => $event->type->value,
+                        'label' => $event->type->label(),
+                        'detail' => $event->detail,
+                        'at' => $event->created_at->format('d/m/Y h:i a'),
+                        'ago' => $event->created_at->diffForHumans(),
+                    ]),
                 'can_mark' => in_array($status, [QuoteStatus::Sent, QuoteStatus::Viewed, QuoteStatus::Expired]),
             ],
         ]);
@@ -158,6 +170,7 @@ class QuoteController extends Controller
             $quote->items()->delete();
             $quote->items()->createMany($data['items']);
             $quote->changeStatus(QuoteStatus::Draft);
+            $quote->log(QuoteEventType::Updated);
         });
 
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Cotización actualizada. Envíala de nuevo para que tu cliente vea los cambios.']);
@@ -179,6 +192,7 @@ class QuoteController extends Controller
             ['note' => 'Marcada por el negocio: el cliente respondió por otro medio.'],
             $request->ip(),
             $request->userAgent(),
+            byClient: false,
         );
 
         return back();

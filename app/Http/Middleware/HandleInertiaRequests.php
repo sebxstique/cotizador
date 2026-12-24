@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use Illuminate\Http\Request;
+use Illuminate\Notifications\DatabaseNotification;
 use Inertia\Middleware;
 
 class HandleInertiaRequests extends Middleware
@@ -42,6 +43,29 @@ class HandleInertiaRequests extends Middleware
                 'user' => $request->user(),
             ],
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
+            // Se evalúa solo si hay sesión; la campana la recarga cada 30 segundos
+            'notifications' => fn () => $request->user() ? $this->notifications($request) : null,
+        ];
+    }
+
+    /** @return array{unread: int, items: array<int, array<string, mixed>>} */
+    private function notifications(Request $request): array
+    {
+        $user = $request->user();
+
+        return [
+            'unread' => $user->unreadNotifications()->count(),
+            'items' => $user->notifications()->latest()->take(8)->get()
+                ->map(fn (DatabaseNotification $notification) => [
+                    'id' => $notification->id,
+                    'kind' => $notification->data['kind'] ?? null,
+                    'message' => $notification->data['message'] ?? '',
+                    'quote_id' => $notification->data['quote_id'] ?? null,
+                    'read' => $notification->read_at !== null,
+                    'ago' => $notification->created_at?->diffForHumans(),
+                ])
+                ->values()
+                ->all(),
         ];
     }
 }

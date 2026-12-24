@@ -4,6 +4,7 @@ import {
     Check,
     Eye,
     ExternalLink,
+    History,
     Link2,
     Mail,
     Pencil,
@@ -46,6 +47,15 @@ type Props = {
         status_label: string;
         is_final: boolean;
         can_mark: boolean;
+        view_count: number;
+        events: {
+            id: number;
+            type: string;
+            label: string;
+            detail: string | null;
+            at: string;
+            ago: string;
+        }[];
         evidence: {
             at: string;
             name: string | null;
@@ -75,6 +85,16 @@ const money = new Intl.NumberFormat('es-CO', {
 });
 
 const steps = ['Creada', 'Enviada', 'Vista', 'Respondida'];
+
+const eventColors: Record<string, string> = {
+    created: 'bg-slate-400',
+    updated: 'bg-slate-400',
+    sent: 'bg-sky-500',
+    viewed: 'bg-violet-500',
+    followed_up: 'bg-[#25d366]',
+    accepted: 'bg-emerald-500',
+    rejected: 'bg-rose-500',
+};
 
 const progress: Record<string, { step: number; hint: string }> = {
     draft: {
@@ -327,6 +347,16 @@ export default function ShowQuote({ quote }: Props) {
                                 {current.hint}
                             </p>
 
+                            {quote.view_count > 0 && (
+                                <p className="mt-3 flex items-center gap-2 text-sm text-violet-700 dark:text-violet-300">
+                                    <Eye className="size-4" />
+                                    Tu cliente la ha abierto{' '}
+                                    {quote.view_count === 1
+                                        ? '1 vez'
+                                        : `${quote.view_count} veces`}
+                                </p>
+                            )}
+
                             {quote.evidence && (
                                 <div className="mt-4 space-y-1 rounded-xl border p-3 text-xs text-muted-foreground">
                                     <p className="font-semibold text-foreground">
@@ -379,6 +409,41 @@ export default function ShowQuote({ quote }: Props) {
                                     </div>
                                 </div>
                             )}
+                        </section>
+
+                        <section className="rounded-2xl border bg-card p-6 shadow-sm">
+                            <h2 className="flex items-center gap-2 font-semibold">
+                                <History className="size-4" />
+                                Actividad
+                            </h2>
+                            <ol className="relative mt-4 space-y-4 border-l pl-5">
+                                {quote.events.map((event) => (
+                                    <li key={event.id} className="relative">
+                                        <span
+                                            className={cn(
+                                                'absolute top-1 -left-[1.6rem] size-2.5 rounded-full ring-4 ring-card',
+                                                eventColors[event.type] ??
+                                                    'bg-muted-foreground',
+                                            )}
+                                        />
+                                        <p className="text-sm font-medium">
+                                            {event.label}
+                                            {event.detail && (
+                                                <span className="font-normal text-muted-foreground">
+                                                    {' '}
+                                                    · {event.detail}
+                                                </span>
+                                            )}
+                                        </p>
+                                        <p
+                                            className="text-xs text-muted-foreground"
+                                            title={event.at}
+                                        >
+                                            {event.ago}
+                                        </p>
+                                    </li>
+                                ))}
+                            </ol>
                         </section>
 
                         <section className="space-y-3 rounded-2xl border bg-card p-6 text-sm shadow-sm">
