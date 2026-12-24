@@ -11,6 +11,8 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import InputError from '@/components/input-error';
 import { PageHeader } from '@/components/page-header';
+import { ProductAutocomplete } from '@/components/product-autocomplete';
+import type { CatalogProduct } from '@/components/product-autocomplete';
 import { QuoteBreakdown } from '@/components/quote-breakdown';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -47,6 +49,7 @@ type Props = {
     chargesVat: boolean;
     withholdingPresets: { income: Preset[]; vat: Preset[] };
     uvt: { year: number; value: number };
+    products: CatalogProduct[];
 };
 
 const selectClass =
@@ -80,6 +83,7 @@ export default function QuoteForm({
     chargesVat,
     withholdingPresets,
     uvt,
+    products,
 }: Props) {
     // Un no responsable de IVA no cobra impuestos
     const emptyItem: Item = {
@@ -319,14 +323,26 @@ export default function QuoteForm({
                                             className="grid grid-cols-2 gap-2 rounded-xl border p-3 md:grid-cols-[1fr_4.5rem_7.5rem_9rem_7rem_2.5rem] md:items-start md:border-0 md:p-0"
                                         >
                                             <div className="col-span-2 grid gap-1 md:col-span-1">
-                                                <Input
-                                                    aria-label="Descripción"
-                                                    placeholder="Producto o servicio"
+                                                <ProductAutocomplete
                                                     value={item.description}
-                                                    onChange={(e) =>
+                                                    products={products}
+                                                    onChange={(value) =>
+                                                        setItem(index, {
+                                                            description: value,
+                                                        })
+                                                    }
+                                                    onSelect={(product) =>
                                                         setItem(index, {
                                                             description:
-                                                                e.target.value,
+                                                                product.name,
+                                                            unit_price: clean(
+                                                                product.unit_price,
+                                                            ),
+                                                            tax_type:
+                                                                product.tax_type,
+                                                            tax_rate: clean(
+                                                                product.tax_rate,
+                                                            ),
                                                         })
                                                     }
                                                 />

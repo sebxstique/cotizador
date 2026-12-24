@@ -58,6 +58,18 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
         return $this->hasOne(Business::class);
     }
 
+    /** Sin negocio configurado se asume responsable de IVA */
+    public function chargesVat(): bool
+    {
+        return $this->business?->tax_regime->chargesVat() ?? true;
+    }
+
+    /** @return HasMany<Product, $this> */
+    public function products(): HasMany
+    {
+        return $this->hasMany(Product::class);
+    }
+
     /** @return HasMany<Client, $this> */
     public function clients(): HasMany
     {

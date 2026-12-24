@@ -22,6 +22,22 @@ enum TaxType: string
         };
     }
 
+    /**
+     * Tratamiento final de un ítem: un no responsable no cobra impuestos
+     * y los tipos sin tarifa quedan en cero
+     *
+     * @return array{tax_type: self, tax_rate: float}
+     */
+    public static function resolve(?string $type, float|int|string $rate, bool $chargesVat): array
+    {
+        $resolved = $chargesVat ? self::from($type ?? self::Vat->value) : self::None;
+
+        return [
+            'tax_type' => $resolved,
+            'tax_rate' => $resolved->isZeroRated() ? 0.0 : (float) $rate,
+        ];
+    }
+
     /** Los que no llevan tarifa */
     public function isZeroRated(): bool
     {

@@ -287,16 +287,12 @@ class QuoteController extends Controller
     private function taxContext(Request $request): array
     {
         return [
-            'chargesVat' => $this->chargesVat($request),
+            'chargesVat' => $request->user()->chargesVat(),
             'withholdingPresets' => config('colombia.withholding'),
             'uvt' => config('colombia.uvt'),
+            'products' => $request->user()->products()->orderBy('name')
+                ->get(['id', 'name', 'unit_price', 'tax_type', 'tax_rate']),
         ];
-    }
-
-    // Sin negocio configurado se asume responsable de IVA
-    private function chargesVat(Request $request): bool
-    {
-        return $request->user()->business?->tax_regime->chargesVat() ?? true;
     }
 
     /** @return array<string, mixed> */
@@ -317,16 +313,11 @@ class QuoteController extends Controller
         ]);
 
         // El servidor decide la tarifa final: un no responsable no cobra impuestos
-        $chargesVat = $this->chargesVat($request);
-        $data['items'] = array_map(function (array $item) use ($chargesVat) {
-            $type = $chargesVat ? TaxType::from($item['tax_type'] ?? TaxType::Vat->value) : TaxType::None;
-
-            return [
-                ...$item,
-                'tax_type' => $type,
-                'tax_rate' => $type->isZeroRated() ? 0 : $item['tax_rate'],
-            ];
-        }, $data['items']);
+        $chargesVat = $request->user()->chargesVat();
+        $data['items'] = array_map(fn (array $item) => [
+            ...$item,
+            ...TaxType::resolve($item['tax_type'] ?? null, $item['tax_rate'], $chargesVat),
+        ], $data['items']);
 
         foreach (['withholding_income_rate', 'withholding_vat_rate', 'withholding_ica_rate'] as $field) {
             $data[$field] ??= 0;
