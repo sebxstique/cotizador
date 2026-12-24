@@ -12,8 +12,6 @@
     </style>
 </head>
 <body>
-    @php $total = 0; @endphp
-
     <h1>Cotización No. {{ $quote->id }}</h1>
     <p>
         <strong>{{ $business }}</strong><br>
@@ -33,20 +31,16 @@
             <th class="num">Subtotal</th>
         </tr>
         @foreach ($quote->items as $item)
-            @php
-                $line = round($item->quantity * $item->unit_price * (1 + $item->tax_rate / 100), 2);
-                $total += $line;
-            @endphp
             <tr>
                 <td>{{ $item->description }}</td>
                 <td class="num">{{ $item->quantity + 0 }}</td>
                 <td class="num">$ {{ number_format($item->unit_price, 2, ',', '.') }}</td>
                 <td class="num">{{ $item->tax_rate + 0 }}%</td>
-                <td class="num">$ {{ number_format($line, 2, ',', '.') }}</td>
+                <td class="num">$ {{ number_format($item->lineTotal(), 2, ',', '.') }}</td>
             </tr>
         @endforeach
     </table>
 
-    <p class="total">Total: $ {{ number_format($total, 2, ',', '.') }}</p>
+    <p class="total">Total: $ {{ number_format($quote->total(), 2, ',', '.') }}</p>
 </body>
 </html>

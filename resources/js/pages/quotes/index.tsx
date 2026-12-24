@@ -1,13 +1,34 @@
-import { Head, useForm } from '@inertiajs/react';
+import { Head, router, useForm } from '@inertiajs/react';
+import { useState } from 'react';
 import type { FormEvent } from 'react';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
+import {
+    Dialog,
+    DialogClose,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogTitle,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { quoteTotal } from '@/lib/quote';
+import quoteRoutes from '@/routes/quotes';
+
+type Quote = {
+    id: number;
+    client: string;
+    client_id: number;
+    valid_until: string | null;
+    items: Record<keyof typeof emptyItem, string | number>[];
+    total: number;
+    whatsapp: string;
+};
 
 type Props = {
     clients: { id: number; name: string }[];
-    quotes: { id: number; client: string; total: number; whatsapp: string }[];
+    quotes: Quote[];
 };
 
 const emptyItem = {
@@ -30,21 +51,56 @@ const money = new Intl.NumberFormat('es-CO', {
 });
 
 export default function Index({ clients, quotes }: Props) {
-    const { data, setData, post, processing, errors, reset } = useForm({
-        client_id: '',
-        valid_until: '',
-        items: [{ ...emptyItem }],
-    });
+    const { data, setData, post, put, processing, errors, reset, clearErrors } =
+        useForm({
+            client_id: '',
+            valid_until: '',
+            items: [{ ...emptyItem }],
+        });
     const allErrors = errors as Record<string, string>;
+    const [editing, setEditing] = useState<Quote | null>(null);
+    const [deleting, setDeleting] = useState<Quote | null>(null);
 
-    const total = data.items.reduce(
-        (sum, i) =>
-            sum +
-            Number(i.quantity) *
-                Number(i.unit_price) *
-                (1 + Number(i.tax_rate) / 100),
-        0,
-    );
+    const startEdit = (quote: Quote) => {
+        setEditing(quote);
+        clearErrors();
+        setData({
+            client_id: String(quote.client_id),
+            valid_until: quote.valid_until ?? '',
+            // Los decimales llegan como texto, ej. "2.00"
+            items: quote.items.map((item) => ({
+                description: String(item.description),
+                quantity: String(Number(item.quantity)),
+                unit_price: String(Number(item.unit_price)),
+                tax_rate: String(Number(item.tax_rate)),
+            })),
+        });
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+
+    const cancelEdit = () => {
+        setEditing(null);
+        clearErrors();
+        reset();
+    };
+
+    const confirmDelete = () => {
+        if (!deleting) {
+            return;
+        }
+
+        router.delete(quoteRoutes.destroy.url(deleting.id), {
+            preserveScroll: true,
+            onSuccess: () => {
+                if (editing?.id === deleting.id) {
+                    cancelEdit();
+                }
+            },
+            onFinish: () => setDeleting(null),
+        });
+    };
+
+    const total = quoteTotal(data.items);
 
     const setItem = (
         index: number,
@@ -60,7 +116,12 @@ export default function Index({ clients, quotes }: Props) {
 
     const submit = (e: FormEvent) => {
         e.preventDefault();
-        post('/quotes', { onSuccess: () => reset() });
+
+        if (editing) {
+            put(quoteRoutes.update.url(editing.id), { onSuccess: cancelEdit });
+        } else {
+            post(quoteRoutes.store.url(), { onSuccess: () => reset() });
+        }
     };
 
     return (
@@ -161,9 +222,22 @@ export default function Index({ clients, quotes }: Props) {
                         <span className="font-semibold">
                             Total: {money.format(total)}
                         </span>
-                        <Button type="submit" disabled={processing}>
-                            Guardar cotización
-                        </Button>
+                        <div className="flex gap-2">
+                            {editing && (
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    onClick={cancelEdit}
+                                >
+                                    Cancelar
+                                </Button>
+                            )}
+                            <Button type="submit" disabled={processing}>
+                                {editing
+                                    ? `Actualizar cotización No. ${editing.id}`
+                                    : 'Guardar cotización'}
+                            </Button>
+                        </div>
                     </div>
                 </form>
 
@@ -174,6 +248,7 @@ export default function Index({ clients, quotes }: Props) {
                             <th>Cliente</th>
                             <th>Total</th>
                             <th>PDF</th>
+                            <th />
                         </tr>
                     </thead>
                     <tbody>
@@ -198,11 +273,51 @@ export default function Index({ clients, quotes }: Props) {
                                         WhatsApp
                                     </a>
                                 </td>
+                                <td className="text-right">
+                                    <Button
+                                        variant="link"
+                                        size="sm"
+                                        onClick={() => startEdit(q)}
+                                    >
+                                        Editar
+                                    </Button>
+                                    <Button
+                                        variant="link"
+                                        size="sm"
+                                        className="text-destructive"
+                                        onClick={() => setDeleting(q)}
+                                    >
+                                        Eliminar
+                                    </Button>
+                                </td>
                             </tr>
                         ))}
                     </tbody>
                 </table>
             </div>
+
+            <Dialog
+                open={deleting !== null}
+                onOpenChange={(open) => !open && setDeleting(null)}
+            >
+                <DialogContent>
+                    <DialogTitle>
+                        ¿Eliminar la cotización No. {deleting?.id}?
+                    </DialogTitle>
+                    <DialogDescription>
+                        Se eliminarán también sus ítems. Esta acción no se puede
+                        deshacer.
+                    </DialogDescription>
+                    <DialogFooter className="gap-2">
+                        <DialogClose asChild>
+                            <Button variant="secondary">Cancelar</Button>
+                        </DialogClose>
+                        <Button variant="destructive" onClick={confirmDelete}>
+                            Eliminar
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
         </>
     );
 }

@@ -14,4 +14,10 @@ class QuoteItem extends Model
     {
         return $this->belongsTo(Quote::class);
     }
+
+    /** Subtotal con impuesto, redondeado a centavos */
+    public function lineTotal(): float
+    {
+        return round($this->quantity * $this->unit_price * (1 + $this->tax_rate / 100), 2);
+    }
 }

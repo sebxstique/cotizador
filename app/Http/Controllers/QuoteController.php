@@ -22,9 +22,10 @@ class QuoteController extends Controller
             ->map(fn ($quote) => [
                 'id' => $quote->id,
                 'client' => $quote->client->name,
-                'total' => $quote->items->sum(
-                    fn ($item) => round($item->quantity * $item->unit_price * (1 + $item->tax_rate / 100), 2)
-                ),
+                'client_id' => $quote->client_id,
+                'valid_until' => $quote->valid_until,
+                'items' => $quote->items->map->only('description', 'quantity', 'unit_price', 'tax_rate'),
+                'total' => $quote->total(),
                 'whatsapp' => $this->whatsappUrl($quote),
             ]);
 
@@ -36,21 +37,39 @@ class QuoteController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
-        $data = $request->validate([
-            'client_id' => ['required', Rule::exists('clients', 'id')->where('user_id', $request->user()->id)],
-            'valid_until' => ['nullable', 'date'],
-            'items' => ['required', 'array', 'min:1'],
-            'items.*.description' => ['required', 'string', 'max:255'],
-            'items.*.quantity' => ['required', 'numeric', 'gt:0', 'max:99999999'],
-            'items.*.unit_price' => ['required', 'numeric', 'min:0', 'max:9999999999'],
-            'items.*.tax_rate' => ['required', 'numeric', 'between:0,100'],
-        ]);
+        $data = $this->validated($request);
 
         // Todo o nada
         DB::transaction(function () use ($request, $data) {
             $quote = $request->user()->quotes()->create($data);
             $quote->items()->createMany($data['items']);
         });
+
+        return back();
+    }
+
+    public function update(Request $request, Quote $quote): RedirectResponse
+    {
+        abort_unless($quote->user_id === $request->user()->id, 403);
+
+        $data = $this->validated($request);
+
+        // Reemplaza los ítems completos
+        DB::transaction(function () use ($quote, $data) {
+            $quote->update($data);
+            $quote->items()->delete();
+            $quote->items()->createMany($data['items']);
+        });
+
+        return back();
+    }
+
+    public function destroy(Request $request, Quote $quote): RedirectResponse
+    {
+        abort_unless($quote->user_id === $request->user()->id, 403);
+
+        // Los ítems se borran en cascada
+        $quote->delete();
 
         return back();
     }
@@ -66,6 +85,20 @@ class QuoteController extends Controller
     public function shared(Quote $quote): Response
     {
         return $this->makePdf($quote)->stream("cotizacion-{$quote->id}.pdf");
+    }
+
+    /** @return array<string, mixed> */
+    private function validated(Request $request): array
+    {
+        return $request->validate([
+            'client_id' => ['required', Rule::exists('clients', 'id')->where('user_id', $request->user()->id)],
+            'valid_until' => ['nullable', 'date'],
+            'items' => ['required', 'array', 'min:1'],
+            'items.*.description' => ['required', 'string', 'max:255'],
+            'items.*.quantity' => ['required', 'numeric', 'gt:0', 'max:99999999'],
+            'items.*.unit_price' => ['required', 'numeric', 'min:0', 'max:9999999999'],
+            'items.*.tax_rate' => ['required', 'numeric', 'between:0,100'],
+        ]);
     }
 
     private function makePdf(Quote $quote): DomPdf

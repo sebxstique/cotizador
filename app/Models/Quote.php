@@ -27,4 +27,10 @@ class Quote extends Model
     {
         return $this->belongsTo(User::class);
     }
+
+    /** Suma de los subtotales de los ítems */
+    public function total(): float
+    {
+        return round($this->items->sum(fn (QuoteItem $item) => $item->lineTotal()), 2);
+    }
 }

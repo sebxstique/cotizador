@@ -1,9 +1,19 @@
-import { Head, useForm } from '@inertiajs/react';
+import { Head, router, useForm } from '@inertiajs/react';
+import { useState } from 'react';
 import type { FormEvent } from 'react';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
+import {
+    Dialog,
+    DialogClose,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogTitle,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import clientRoutes from '@/routes/clients';
 
 type Client = {
     id: number;
@@ -19,15 +29,58 @@ const fields = [
 ] as const;
 
 export default function Index({ clients }: { clients: Client[] }) {
-    const { data, setData, post, processing, errors, reset } = useForm({
-        name: '',
-        phone: '',
-        email: '',
-    });
+    const { data, setData, post, put, processing, errors, reset, clearErrors } =
+        useForm({
+            name: '',
+            phone: '',
+            email: '',
+        });
+    const [editing, setEditing] = useState<Client | null>(null);
+    const [deleting, setDeleting] = useState<Client | null>(null);
+
+    const startEdit = (client: Client) => {
+        setEditing(client);
+        clearErrors();
+        setData({
+            name: client.name,
+            phone: client.phone ?? '',
+            email: client.email ?? '',
+        });
+    };
+
+    const cancelEdit = () => {
+        setEditing(null);
+        clearErrors();
+        reset();
+    };
 
     const submit = (e: FormEvent) => {
         e.preventDefault();
-        post('/clients', { onSuccess: () => reset() });
+
+        if (editing) {
+            put(clientRoutes.update.url(editing.id), { onSuccess: cancelEdit });
+        } else {
+            post(clientRoutes.store.url(), { onSuccess: () => reset() });
+        }
+    };
+
+    const confirmDelete = () => {
+        if (!deleting) {
+            return;
+        }
+
+        router.delete(clientRoutes.destroy.url(deleting.id), {
+            preserveScroll: true,
+            // Si se borró el cliente en edición, vuelve al modo crear
+            onSuccess: (page) => {
+                const remaining = page.props.clients as Client[];
+
+                if (editing && !remaining.some((c) => c.id === editing.id)) {
+                    cancelEdit();
+                }
+            },
+            onFinish: () => setDeleting(null),
+        });
     };
 
     return (
@@ -50,13 +103,20 @@ export default function Index({ clients }: { clients: Client[] }) {
                             <InputError message={errors[key]} />
                         </div>
                     ))}
-                    <Button
-                        type="submit"
-                        disabled={processing}
-                        className="md:mt-6"
-                    >
-                        Guardar
-                    </Button>
+                    <div className="flex gap-2 md:mt-6">
+                        <Button type="submit" disabled={processing}>
+                            {editing ? 'Actualizar' : 'Guardar'}
+                        </Button>
+                        {editing && (
+                            <Button
+                                type="button"
+                                variant="outline"
+                                onClick={cancelEdit}
+                            >
+                                Cancelar
+                            </Button>
+                        )}
+                    </div>
                 </form>
 
                 <table className="w-full text-left text-sm">
@@ -67,6 +127,7 @@ export default function Index({ clients }: { clients: Client[] }) {
                                     {label}
                                 </th>
                             ))}
+                            <th />
                         </tr>
                     </thead>
                     <tbody>
@@ -75,11 +136,49 @@ export default function Index({ clients }: { clients: Client[] }) {
                                 <td className="py-2">{client.name}</td>
                                 <td>{client.phone ?? '-'}</td>
                                 <td>{client.email ?? '-'}</td>
+                                <td className="text-right">
+                                    <Button
+                                        variant="link"
+                                        size="sm"
+                                        onClick={() => startEdit(client)}
+                                    >
+                                        Editar
+                                    </Button>
+                                    <Button
+                                        variant="link"
+                                        size="sm"
+                                        className="text-destructive"
+                                        onClick={() => setDeleting(client)}
+                                    >
+                                        Eliminar
+                                    </Button>
+                                </td>
                             </tr>
                         ))}
                     </tbody>
                 </table>
             </div>
+
+            <Dialog
+                open={deleting !== null}
+                onOpenChange={(open) => !open && setDeleting(null)}
+            >
+                <DialogContent>
+                    <DialogTitle>¿Eliminar a {deleting?.name}?</DialogTitle>
+                    <DialogDescription>
+                        Esta acción no se puede deshacer. Si el cliente tiene
+                        cotizaciones no se eliminará.
+                    </DialogDescription>
+                    <DialogFooter className="gap-2">
+                        <DialogClose asChild>
+                            <Button variant="secondary">Cancelar</Button>
+                        </DialogClose>
+                        <Button variant="destructive" onClick={confirmDelete}>
+                            Eliminar
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
         </>
     );
 }
