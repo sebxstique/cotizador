@@ -16,11 +16,9 @@ require __DIR__.'/settings.php';
 
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::resource('clients', ClientController::class)->except('show');
-    Route::get('quotes', [QuoteController::class, 'index'])->name('quotes.index');
-    Route::post('quotes', [QuoteController::class, 'store'])->name('quotes.store');
-    Route::put('quotes/{quote}', [QuoteController::class, 'update'])->name('quotes.update');
+    Route::resource('quotes', QuoteController::class);
     Route::patch('quotes/{quote}/status', [QuoteController::class, 'updateStatus'])->name('quotes.status');
-    Route::delete('quotes/{quote}', [QuoteController::class, 'destroy'])->name('quotes.destroy');
+    Route::patch('quotes/{quote}/sent', [QuoteController::class, 'markSent'])->name('quotes.sent');
     Route::get('quotes/{quote}/pdf', [QuoteController::class, 'pdf'])->name('quotes.pdf');
     Route::get('quotes/{quote}/whatsapp', [QuoteController::class, 'whatsapp'])->name('quotes.whatsapp');
 });

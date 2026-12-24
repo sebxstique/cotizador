@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import clientRoutes from '@/routes/clients';
+import quoteRoutes from '@/routes/quotes';
 
 type Client = {
     id: number;
@@ -56,14 +57,18 @@ const money = new Intl.NumberFormat('es-CO', {
 export default function ClientForm({
     client,
     quotes = [],
+    forQuote = false,
 }: {
     client: Client | null;
     quotes?: QuoteSummary[];
+    forQuote?: boolean;
 }) {
     const { data, setData, post, put, processing, errors } = useForm({
         name: client?.name ?? '',
         phone: client?.phone ?? '',
         email: client?.email ?? '',
+        // Al guardar vuelve a la cotización que se estaba creando
+        for_quote: forQuote,
     });
 
     const submit = (e: FormEvent) => {
@@ -130,7 +135,13 @@ export default function ClientForm({
                                 {client ? 'Guardar cambios' : 'Crear cliente'}
                             </Button>
                             <Button variant="outline" asChild>
-                                <Link href={clientRoutes.index()}>
+                                <Link
+                                    href={
+                                        forQuote
+                                            ? quoteRoutes.create()
+                                            : clientRoutes.index()
+                                    }
+                                >
                                     Cancelar
                                 </Link>
                             </Button>

@@ -53,7 +53,7 @@ export function AppSidebar() {
                             tooltip={{ children: 'Nueva cotización' }}
                             className="bg-brand h-10 justify-center font-semibold text-white shadow-md shadow-violet-500/25 transition hover:text-white hover:opacity-90 active:text-white"
                         >
-                            <Link href={quotes.index()} prefetch>
+                            <Link href={quotes.create()} prefetch>
                                 <Plus />
                                 <span>Nueva cotización</span>
                             </Link>

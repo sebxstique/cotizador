@@ -31,9 +31,12 @@ class ClientController extends Controller
         ]);
     }
 
-    public function create(): Response
+    public function create(Request $request): Response
     {
-        return Inertia::render('clients/form', ['client' => null]);
+        return Inertia::render('clients/form', [
+            'client' => null,
+            'forQuote' => $request->boolean('for_quote'),
+        ]);
     }
 
     public function store(Request $request): RedirectResponse
@@ -41,6 +44,11 @@ class ClientController extends Controller
         $client = $request->user()->clients()->create($this->validated($request));
 
         Inertia::flash('toast', ['type' => 'success', 'message' => "Cliente {$client->name} creado."]);
+
+        // Si venía de crear una cotización, vuelve allí con el cliente elegido
+        if ($request->boolean('for_quote')) {
+            return to_route('quotes.create', ['client' => $client->id]);
+        }
 
         return to_route('clients.index');
     }

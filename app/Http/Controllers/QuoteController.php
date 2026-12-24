@@ -3,7 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Enums\QuoteStatus;
+use App\Models\Client;
 use App\Models\Quote;
+use App\Models\QuoteItem;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -16,27 +20,46 @@ class QuoteController extends Controller
 {
     public function index(Request $request): InertiaResponse
     {
-        $quotes = $request->user()->quotes()->with('client', 'items')->latest()->get()
-            ->map(function (Quote $quote) {
-                $status = $quote->currentStatus();
+        $search = $request->string('q')->trim()->value();
+        $status = QuoteStatus::tryFrom($request->string('status')->value());
 
-                return [
-                    'id' => $quote->id,
-                    'number' => $quote->number,
-                    'status' => $status->value,
-                    'status_label' => $status->label(),
-                    'is_final' => $status->isFinal(),
-                    'client' => $quote->client->name,
-                    'client_id' => $quote->client_id,
-                    'valid_until' => $quote->valid_until,
-                    'items' => $quote->items->map->only('description', 'quantity', 'unit_price', 'tax_rate'),
-                    'total' => $quote->total(),
-                ];
-            });
+        // Búsqueda por número o nombre del cliente
+        $searched = $request->user()->quotes()
+            ->when($search, fn ($query) => $query->where(fn (Builder $query) => $query
+                ->whereHas('client', fn (Builder $query) => $query->where('name', 'like', "%{$search}%"))
+                ->when(ctype_digit($search), fn (Builder $query) => $query->orWhere('number', (int) $search))));
+
+        $quotes = (clone $searched)
+            ->when($status, fn ($query, QuoteStatus $status) => $query->withCurrentStatus($status))
+            ->with('client', 'items')
+            ->latest()
+            ->paginate(10)
+            ->withQueryString()
+            ->through(fn (Quote $quote) => $this->summary($quote));
+
+        // Cantidad por estado para las pestañas
+        $counts = ['all' => (clone $searched)->count()];
+        foreach (QuoteStatus::cases() as $case) {
+            $counts[$case->value] = (clone $searched)->withCurrentStatus($case)->count();
+        }
 
         return Inertia::render('quotes/index', [
             'quotes' => $quotes,
-            'clients' => $request->user()->clients()->orderBy('name')->get(['id', 'name']),
+            'search' => $search,
+            'status' => $status?->value,
+            'counts' => $counts,
+        ]);
+    }
+
+    public function create(Request $request): InertiaResponse
+    {
+        $clients = $this->clients($request);
+
+        return Inertia::render('quotes/form', [
+            'quote' => null,
+            'clients' => $clients,
+            // Cliente elegido al volver de crearlo
+            'selectedClient' => $clients->firstWhere('id', $request->integer('client'))?->id,
         ]);
     }
 
@@ -45,12 +68,67 @@ class QuoteController extends Controller
         $data = $this->validated($request);
 
         // Todo o nada
-        DB::transaction(function () use ($request, $data) {
+        $quote = DB::transaction(function () use ($request, $data) {
             $quote = $request->user()->quotes()->create($data);
             $quote->items()->createMany($data['items']);
+
+            return $quote;
         });
 
-        return back();
+        Inertia::flash('toast', ['type' => 'success', 'message' => '¡Cotización creada! Ya puedes enviarla.']);
+
+        return to_route('quotes.show', $quote);
+    }
+
+    public function show(Request $request, Quote $quote): InertiaResponse
+    {
+        abort_unless($quote->user_id === $request->user()->id, 403);
+
+        $quote->load('client', 'items');
+        $status = $quote->currentStatus();
+
+        return Inertia::render('quotes/show', [
+            'quote' => [
+                ...$this->summary($quote),
+                'client_phone' => $quote->client->phone,
+                'client_email' => $quote->client->email,
+                'client_id' => $quote->client_id,
+                'valid_until' => $quote->valid_until,
+                'items' => $quote->items->map(fn (QuoteItem $item) => [
+                    ...$item->only('id', 'description', 'quantity', 'unit_price', 'tax_rate'),
+                    'line_total' => $item->lineTotal(),
+                ]),
+                'subtotal' => $quote->subtotal(),
+                'public_url' => route('quotes.shared', $quote->public_id),
+                'can_mark' => in_array($status, [QuoteStatus::Sent, QuoteStatus::Viewed, QuoteStatus::Expired]),
+            ],
+        ]);
+    }
+
+    public function edit(Request $request, Quote $quote): InertiaResponse|RedirectResponse
+    {
+        abort_unless($quote->user_id === $request->user()->id, 403);
+
+        if ($quote->status->isFinal()) {
+            Inertia::flash('toast', ['type' => 'error', 'message' => 'El cliente ya respondió esta cotización.']);
+
+            return to_route('quotes.show', $quote);
+        }
+
+        $quote->load('items');
+
+        return Inertia::render('quotes/form', [
+            'quote' => [
+                'id' => $quote->id,
+                'number' => $quote->number,
+                'status' => $quote->status->value,
+                'client_id' => $quote->client_id,
+                'valid_until' => $quote->valid_until,
+                'items' => $quote->items->map->only('description', 'quantity', 'unit_price', 'tax_rate'),
+            ],
+            'clients' => $this->clients($request),
+            'selectedClient' => null,
+        ]);
     }
 
     public function update(Request $request, Quote $quote): RedirectResponse
@@ -73,7 +151,9 @@ class QuoteController extends Controller
             $quote->changeStatus(QuoteStatus::Draft);
         });
 
-        return back();
+        Inertia::flash('toast', ['type' => 'success', 'message' => 'Cotización actualizada. Envíala de nuevo para que tu cliente vea los cambios.']);
+
+        return to_route('quotes.show', $quote);
     }
 
     // Respaldo manual si el cliente respondió por otro medio
@@ -90,6 +170,16 @@ class QuoteController extends Controller
         return back();
     }
 
+    // Al copiar el enlace para enviarlo por otro medio
+    public function markSent(Request $request, Quote $quote): RedirectResponse
+    {
+        abort_unless($quote->user_id === $request->user()->id, 403);
+
+        $quote->markSent();
+
+        return back();
+    }
+
     public function destroy(Request $request, Quote $quote): RedirectResponse
     {
         abort_unless($quote->user_id === $request->user()->id, 403);
@@ -97,7 +187,9 @@ class QuoteController extends Controller
         // Los ítems se borran en cascada
         $quote->delete();
 
-        return back();
+        Inertia::flash('toast', ['type' => 'success', 'message' => "Cotización No. {$quote->number} eliminada."]);
+
+        return to_route('quotes.index');
     }
 
     public function pdf(Request $request, Quote $quote): Response
@@ -126,6 +218,29 @@ class QuoteController extends Controller
         $text = "Hola {$quote->client->name}, te comparto la cotización No. {$quote->number}: {$link}";
 
         return redirect()->away("https://wa.me/{$phone}?text=".rawurlencode($text));
+    }
+
+    /** @return array<string, mixed> */
+    private function summary(Quote $quote): array
+    {
+        $status = $quote->currentStatus();
+
+        return [
+            'id' => $quote->id,
+            'number' => $quote->number,
+            'client' => $quote->client->name,
+            'date' => $quote->created_at?->format('d/m/Y'),
+            'total' => $quote->total(),
+            'status' => $status->value,
+            'status_label' => $status->label(),
+            'is_final' => $status->isFinal(),
+        ];
+    }
+
+    /** @return Collection<int, Client> */
+    private function clients(Request $request): Collection
+    {
+        return $request->user()->clients()->orderBy('name')->get(['id', 'name', 'phone']);
     }
 
     /** @return array<string, mixed> */

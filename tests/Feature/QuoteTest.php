@@ -14,7 +14,7 @@ test('el total incluye el impuesto', function () {
     $this->actingAs($user)->get('/quotes')
         ->assertInertia(fn ($page) => $page
             ->component('quotes/index')
-            ->where('quotes.0.total', fn ($total) => $total == 23800));
+            ->where('quotes.data.0.total', fn ($total) => $total == 23800));
 });
 
 test('otro usuario no puede descargar la cotización', function () {

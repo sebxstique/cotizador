@@ -1,377 +1,286 @@
-import { Head, router, useForm } from '@inertiajs/react';
-import { useState } from 'react';
-import type { FormEvent } from 'react';
-import InputError from '@/components/input-error';
-import { Button } from '@/components/ui/button';
-import {
-    Dialog,
-    DialogClose,
-    DialogContent,
-    DialogDescription,
-    DialogFooter,
-    DialogTitle,
-} from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { Head, Link, router } from '@inertiajs/react';
+import { ChevronRight, Download, FileText, Plus, SearchX } from 'lucide-react';
+import { EmptyState } from '@/components/empty-state';
+import { PageHeader } from '@/components/page-header';
+import { Pagination } from '@/components/pagination';
+import type { Paginated } from '@/components/pagination';
 import { QuoteStatusBadge } from '@/components/quote-status-badge';
-import { quoteTotal } from '@/lib/quote';
+import { SearchInput } from '@/components/search-input';
+import { WhatsAppIcon } from '@/components/whatsapp-icon';
+import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import quoteRoutes from '@/routes/quotes';
 
-type Quote = {
+type QuoteSummary = {
     id: number;
     number: number;
+    client: string;
+    date: string;
+    total: number;
     status: string;
     status_label: string;
     is_final: boolean;
-    client: string;
-    client_id: number;
-    valid_until: string | null;
-    items: Record<keyof typeof emptyItem, string | number>[];
-    total: number;
 };
 
 type Props = {
-    clients: { id: number; name: string }[];
-    quotes: Quote[];
+    quotes: Paginated<QuoteSummary>;
+    search: string;
+    status: string | null;
+    counts: Record<string, number>;
 };
 
-const emptyItem = {
-    description: '',
-    quantity: '1',
-    unit_price: '',
-    tax_rate: '0',
-};
-
-const columns = [
-    { key: 'description', label: 'Descripción', type: 'text' },
-    { key: 'quantity', label: 'Cantidad', type: 'number' },
-    { key: 'unit_price', label: 'Precio unitario', type: 'number' },
-    { key: 'tax_rate', label: 'Impuesto %', type: 'number' },
-] as const;
+const tabs = [
+    { value: null, label: 'Todas', key: 'all' },
+    { value: 'draft', label: 'Borradores', key: 'draft' },
+    { value: 'sent', label: 'Enviadas', key: 'sent' },
+    { value: 'viewed', label: 'Vistas', key: 'viewed' },
+    { value: 'accepted', label: 'Aceptadas', key: 'accepted' },
+    { value: 'rejected', label: 'Rechazadas', key: 'rejected' },
+    { value: 'expired', label: 'Vencidas', key: 'expired' },
+];
 
 const money = new Intl.NumberFormat('es-CO', {
     style: 'currency',
     currency: 'COP',
+    maximumFractionDigits: 0,
 });
 
-export default function Index({ clients, quotes }: Props) {
-    const { data, setData, post, put, processing, errors, reset, clearErrors } =
-        useForm({
-            client_id: '',
-            valid_until: '',
-            items: [{ ...emptyItem }],
-        });
-    const allErrors = errors as Record<string, string>;
-    const [editing, setEditing] = useState<Quote | null>(null);
-    const [deleting, setDeleting] = useState<Quote | null>(null);
+export default function Index({ quotes, search, status, counts }: Props) {
+    const filtered = search || status;
 
-    const startEdit = (quote: Quote) => {
-        setEditing(quote);
-        clearErrors();
-        setData({
-            client_id: String(quote.client_id),
-            valid_until: quote.valid_until ?? '',
-            // Los decimales llegan como texto, ej. "2.00"
-            items: quote.items.map((item) => ({
-                description: String(item.description),
-                quantity: String(Number(item.quantity)),
-                unit_price: String(Number(item.unit_price)),
-                tax_rate: String(Number(item.tax_rate)),
-            })),
-        });
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-    };
-
-    const cancelEdit = () => {
-        setEditing(null);
-        clearErrors();
-        reset();
-    };
-
-    const confirmDelete = () => {
-        if (!deleting) {
-            return;
-        }
-
-        router.delete(quoteRoutes.destroy.url(deleting.id), {
-            preserveScroll: true,
-            onSuccess: () => {
-                if (editing?.id === deleting.id) {
-                    cancelEdit();
-                }
-            },
-            onFinish: () => setDeleting(null),
-        });
-    };
-
-    const total = quoteTotal(data.items);
-
-    const setItem = (
-        index: number,
-        key: keyof typeof emptyItem,
-        value: string,
-    ) =>
-        setData(
-            'items',
-            data.items.map((item, i) =>
-                i === index ? { ...item, [key]: value } : item,
-            ),
+    const filter = (value: string | null) =>
+        router.get(
+            quoteRoutes.index.url(),
+            { q: search || undefined, status: value ?? undefined },
+            { preserveState: true, preserveScroll: true },
         );
 
-    const submit = (e: FormEvent) => {
-        e.preventDefault();
-
-        if (editing) {
-            put(quoteRoutes.update.url(editing.id), { onSuccess: cancelEdit });
-        } else {
-            post(quoteRoutes.store.url(), { onSuccess: () => reset() });
-        }
-    };
+    const newQuoteButton = (
+        <Button
+            className="bg-brand text-white shadow-md shadow-violet-500/25 hover:opacity-90"
+            asChild
+        >
+            <Link href={quoteRoutes.create()}>
+                <Plus />
+                Nueva cotización
+            </Link>
+        </Button>
+    );
 
     return (
         <>
             <Head title="Cotizaciones" />
 
-            <div className="flex flex-col gap-6 p-4">
-                <form onSubmit={submit} className="flex flex-col gap-4">
-                    <div className="grid gap-4 md:grid-cols-2">
-                        <div className="grid gap-2">
-                            <Label htmlFor="client_id">Cliente</Label>
-                            <select
-                                id="client_id"
-                                value={data.client_id}
-                                onChange={(e) =>
-                                    setData('client_id', e.target.value)
-                                }
-                                className="h-9 rounded-md border bg-background px-3 text-sm"
+            <div className="flex flex-col gap-6 p-4 md:p-6">
+                <PageHeader
+                    title="Cotizaciones"
+                    description="Crea, envía y sigue tus cotizaciones."
+                    actions={newQuoteButton}
+                />
+
+                {counts.all === 0 && !search ? (
+                    <EmptyState
+                        icon={FileText}
+                        title="Crea tu primera cotización"
+                        text="Agrega los ítems, el total se calcula solo y la envías por WhatsApp con un clic."
+                        action={newQuoteButton}
+                    />
+                ) : (
+                    <section className="space-y-4 rounded-2xl border bg-card p-4 shadow-sm sm:p-6">
+                        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+                            <div
+                                role="tablist"
+                                aria-label="Filtrar por estado"
+                                className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1"
                             >
-                                <option value="">Seleccione...</option>
-                                {clients.map((c) => (
-                                    <option key={c.id} value={c.id}>
-                                        {c.name}
-                                    </option>
-                                ))}
-                            </select>
-                            <InputError message={errors.client_id} />
+                                {tabs.map((tab) => {
+                                    const active = status === tab.value;
+
+                                    return (
+                                        <button
+                                            key={tab.key}
+                                            role="tab"
+                                            aria-selected={active}
+                                            onClick={() => filter(tab.value)}
+                                            className={cn(
+                                                'flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium transition',
+                                                active
+                                                    ? 'bg-primary text-primary-foreground'
+                                                    : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+                                            )}
+                                        >
+                                            {tab.label}
+                                            <span
+                                                className={cn(
+                                                    'rounded-full px-1.5 text-xs',
+                                                    active
+                                                        ? 'bg-white/20'
+                                                        : 'bg-muted',
+                                                )}
+                                            >
+                                                {counts[tab.key] ?? 0}
+                                            </span>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                            <SearchInput
+                                value={search}
+                                placeholder="Buscar por número o cliente"
+                                params={{ status: status ?? undefined }}
+                            />
                         </div>
-                        <div className="grid gap-2">
-                            <Label htmlFor="valid_until">Válida hasta</Label>
-                            <Input
-                                id="valid_until"
-                                type="date"
-                                value={data.valid_until}
-                                onChange={(e) =>
-                                    setData('valid_until', e.target.value)
+
+                        {quotes.data.length === 0 ? (
+                            <EmptyState
+                                icon={SearchX}
+                                title="Sin resultados"
+                                text={
+                                    filtered
+                                        ? 'No hay cotizaciones con estos filtros.'
+                                        : 'Aún no hay cotizaciones.'
                                 }
                             />
-                            <InputError message={errors.valid_until} />
-                        </div>
-                    </div>
+                        ) : (
+                            <div className="overflow-x-auto">
+                                <table className="w-full text-sm">
+                                    <thead>
+                                        <tr className="border-b text-left text-muted-foreground">
+                                            <th className="py-3 font-medium">
+                                                No.
+                                            </th>
+                                            <th className="py-3 font-medium">
+                                                Cliente
+                                            </th>
+                                            <th className="hidden py-3 font-medium sm:table-cell">
+                                                Fecha
+                                            </th>
+                                            <th className="py-3 text-right font-medium">
+                                                Total
+                                            </th>
+                                            <th className="py-3 pl-4 font-medium">
+                                                Estado
+                                            </th>
+                                            <th className="py-3">
+                                                <span className="sr-only">
+                                                    Acciones
+                                                </span>
+                                            </th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y">
+                                        {quotes.data.map((quote) => (
+                                            <tr
+                                                key={quote.id}
+                                                className="group cursor-pointer transition hover:bg-muted/40"
+                                                onClick={() =>
+                                                    router.visit(
+                                                        quoteRoutes.show.url(
+                                                            quote.id,
+                                                        ),
+                                                    )
+                                                }
+                                            >
+                                                <td className="py-3 font-semibold">
+                                                    {quote.number}
+                                                </td>
+                                                <td className="py-3 pr-4">
+                                                    <Link
+                                                        href={quoteRoutes.show(
+                                                            quote.id,
+                                                        )}
+                                                        onClick={(e) =>
+                                                            e.stopPropagation()
+                                                        }
+                                                        className="font-medium hover:text-primary"
+                                                    >
+                                                        {quote.client}
+                                                    </Link>
+                                                </td>
+                                                <td className="hidden py-3 text-muted-foreground sm:table-cell">
+                                                    {quote.date}
+                                                </td>
+                                                <td className="py-3 text-right font-semibold">
+                                                    {money.format(quote.total)}
+                                                </td>
+                                                <td className="py-3 pl-4">
+                                                    <QuoteStatusBadge
+                                                        status={quote.status}
+                                                        label={
+                                                            quote.status_label
+                                                        }
+                                                    />
+                                                </td>
+                                                <td
+                                                    className="py-3"
+                                                    onClick={(e) =>
+                                                        e.stopPropagation()
+                                                    }
+                                                >
+                                                    <div className="flex items-center justify-end gap-1">
+                                                        <Button
+                                                            variant="ghost"
+                                                            size="icon"
+                                                            className="text-[#128c7e] hover:text-[#128c7e]"
+                                                            asChild
+                                                        >
+                                                            <a
+                                                                href={quoteRoutes.whatsapp.url(
+                                                                    quote.id,
+                                                                )}
+                                                                target="_blank"
+                                                                rel="noreferrer"
+                                                                aria-label={`Enviar la No. ${quote.number} por WhatsApp`}
+                                                                onClick={() =>
+                                                                    setTimeout(
+                                                                        () =>
+                                                                            router.reload(
+                                                                                {
+                                                                                    only: [
+                                                                                        'quotes',
+                                                                                        'counts',
+                                                                                    ],
+                                                                                },
+                                                                            ),
+                                                                        1000,
+                                                                    )
+                                                                }
+                                                            >
+                                                                <WhatsAppIcon />
+                                                            </a>
+                                                        </Button>
+                                                        <Button
+                                                            variant="ghost"
+                                                            size="icon"
+                                                            asChild
+                                                        >
+                                                            <a
+                                                                href={quoteRoutes.pdf.url(
+                                                                    quote.id,
+                                                                )}
+                                                                aria-label={`Descargar PDF de la No. ${quote.number}`}
+                                                            >
+                                                                <Download />
+                                                            </a>
+                                                        </Button>
+                                                        <ChevronRight className="size-4 text-muted-foreground transition group-hover:translate-x-0.5" />
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
 
-                    {data.items.map((item, index) => (
-                        <div
-                            key={index}
-                            className="grid gap-2 md:grid-cols-[3fr_1fr_1fr_1fr_auto] md:items-start"
-                        >
-                            {columns.map(({ key, label, type }) => (
-                                <div key={key} className="grid gap-1">
-                                    <Input
-                                        type={type}
-                                        step="any"
-                                        aria-label={label}
-                                        placeholder={label}
-                                        value={item[key]}
-                                        onChange={(e) =>
-                                            setItem(index, key, e.target.value)
-                                        }
-                                    />
-                                    <InputError
-                                        message={
-                                            allErrors[`items.${index}.${key}`]
-                                        }
-                                    />
-                                </div>
-                            ))}
-                            <Button
-                                type="button"
-                                variant="outline"
-                                disabled={data.items.length === 1}
-                                onClick={() =>
-                                    setData(
-                                        'items',
-                                        data.items.filter(
-                                            (_, i) => i !== index,
-                                        ),
-                                    )
-                                }
-                            >
-                                Quitar
-                            </Button>
-                        </div>
-                    ))}
-
-                    <div className="flex items-center justify-between">
-                        <Button
-                            type="button"
-                            variant="outline"
-                            onClick={() =>
-                                setData('items', [
-                                    ...data.items,
-                                    { ...emptyItem },
-                                ])
-                            }
-                        >
-                            Agregar ítem
-                        </Button>
-                        <span className="font-semibold">
-                            Total: {money.format(total)}
-                        </span>
-                        <div className="flex gap-2">
-                            {editing && (
-                                <Button
-                                    type="button"
-                                    variant="outline"
-                                    onClick={cancelEdit}
-                                >
-                                    Cancelar
-                                </Button>
-                            )}
-                            <Button type="submit" disabled={processing}>
-                                {editing
-                                    ? `Actualizar cotización No. ${editing.number}`
-                                    : 'Guardar cotización'}
-                            </Button>
-                        </div>
-                    </div>
-                </form>
-
-                <table className="w-full text-left text-sm">
-                    <thead>
-                        <tr className="border-b">
-                            <th className="py-2">No.</th>
-                            <th>Cliente</th>
-                            <th>Total</th>
-                            <th>Estado</th>
-                            <th>PDF</th>
-                            <th />
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {quotes.map((q) => (
-                            <tr key={q.id} className="border-b">
-                                <td className="py-2">{q.number}</td>
-                                <td>{q.client}</td>
-                                <td>{money.format(q.total)}</td>
-                                <td>
-                                    <QuoteStatusBadge
-                                        status={q.status}
-                                        label={q.status_label}
-                                    />
-                                    {/* Respaldo si el cliente respondió por otro medio */}
-                                    {!q.is_final && q.status !== 'draft' && (
-                                        <select
-                                            aria-label="Marcar respuesta"
-                                            value=""
-                                            onChange={(e) =>
-                                                router.patch(
-                                                    quoteRoutes.status.url(
-                                                        q.id,
-                                                    ),
-                                                    { status: e.target.value },
-                                                    { preserveScroll: true },
-                                                )
-                                            }
-                                            className="ml-2 h-7 rounded-md border bg-background px-1 text-xs text-muted-foreground"
-                                        >
-                                            <option value="" disabled>
-                                                Marcar...
-                                            </option>
-                                            <option value="accepted">
-                                                Aceptada
-                                            </option>
-                                            <option value="rejected">
-                                                Rechazada
-                                            </option>
-                                        </select>
-                                    )}
-                                </td>
-                                <td>
-                                    <a
-                                        href={quoteRoutes.pdf.url(q.id)}
-                                        className="underline"
-                                    >
-                                        Descargar
-                                    </a>
-                                    {/* Pasa por el servidor para marcarla como enviada */}
-                                    <a
-                                        href={quoteRoutes.whatsapp.url(q.id)}
-                                        target="_blank"
-                                        rel="noreferrer"
-                                        onClick={() =>
-                                            setTimeout(
-                                                () =>
-                                                    router.reload({
-                                                        only: ['quotes'],
-                                                    }),
-                                                1000,
-                                            )
-                                        }
-                                        className="ml-4 underline"
-                                    >
-                                        WhatsApp
-                                    </a>
-                                </td>
-                                <td className="text-right">
-                                    {!q.is_final && (
-                                        <Button
-                                            variant="link"
-                                            size="sm"
-                                            onClick={() => startEdit(q)}
-                                        >
-                                            Editar
-                                        </Button>
-                                    )}
-                                    <Button
-                                        variant="link"
-                                        size="sm"
-                                        className="text-destructive"
-                                        onClick={() => setDeleting(q)}
-                                    >
-                                        Eliminar
-                                    </Button>
-                                </td>
-                            </tr>
-                        ))}
-                    </tbody>
-                </table>
+                        <Pagination page={quotes} noun="cotizaciones" />
+                    </section>
+                )}
             </div>
-
-            <Dialog
-                open={deleting !== null}
-                onOpenChange={(open) => !open && setDeleting(null)}
-            >
-                <DialogContent>
-                    <DialogTitle>
-                        ¿Eliminar la cotización No. {deleting?.number}?
-                    </DialogTitle>
-                    <DialogDescription>
-                        Se eliminarán también sus ítems. Esta acción no se puede
-                        deshacer.
-                    </DialogDescription>
-                    <DialogFooter className="gap-2">
-                        <DialogClose asChild>
-                            <Button variant="secondary">Cancelar</Button>
-                        </DialogClose>
-                        <Button variant="destructive" onClick={confirmDelete}>
-                            Eliminar
-                        </Button>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
         </>
     );
 }
 
 Index.layout = {
-    breadcrumbs: [{ title: 'Cotizaciones', href: '/quotes' }],
+    breadcrumbs: [{ title: 'Cotizaciones', href: quoteRoutes.index() }],
 };

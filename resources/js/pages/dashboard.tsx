@@ -74,7 +74,7 @@ const onboardingSteps = [
         key: 'quote',
         title: 'Crea tu primera cotización',
         text: 'Agrega ítems y el total se calcula solo.',
-        href: quoteRoutes.index(),
+        href: quoteRoutes.create(),
         icon: FileText,
     },
     {
@@ -153,7 +153,7 @@ export default function Dashboard({
                         className="bg-brand text-white shadow-md shadow-violet-500/25 hover:opacity-90"
                         asChild
                     >
-                        <Link href={quoteRoutes.index()}>
+                        <Link href={quoteRoutes.create()}>
                             <Plus />
                             Nueva cotización
                         </Link>
@@ -337,27 +337,29 @@ function QuoteList({
     return (
         <ul className="divide-y">
             {quotes.map((quote) => (
-                <li
-                    key={quote.id}
-                    className="flex items-center justify-between gap-3 py-3"
-                >
-                    <div className="min-w-0">
-                        <p className="truncate font-medium">
-                            No. {quote.number} · {quote.client}
-                        </p>
-                        <p className="text-xs text-muted-foreground">
-                            {quote.created}
-                        </p>
-                    </div>
-                    <div className="flex shrink-0 flex-col items-end gap-1">
-                        <span className="text-sm font-semibold">
-                            {money.format(quote.total)}
-                        </span>
-                        <QuoteStatusBadge
-                            status={quote.status}
-                            label={quote.status_label}
-                        />
-                    </div>
+                <li key={quote.id}>
+                    <Link
+                        href={quoteRoutes.show(quote.id)}
+                        className="-mx-2 flex items-center justify-between gap-3 rounded-lg px-2 py-3 transition hover:bg-muted/50"
+                    >
+                        <div className="min-w-0">
+                            <p className="truncate font-medium">
+                                No. {quote.number} · {quote.client}
+                            </p>
+                            <p className="text-xs text-muted-foreground">
+                                {quote.created}
+                            </p>
+                        </div>
+                        <div className="flex shrink-0 flex-col items-end gap-1">
+                            <span className="text-sm font-semibold">
+                                {money.format(quote.total)}
+                            </span>
+                            <QuoteStatusBadge
+                                status={quote.status}
+                                label={quote.status_label}
+                            />
+                        </div>
+                    </Link>
                 </li>
             ))}
         </ul>

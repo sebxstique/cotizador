@@ -17,6 +17,17 @@ export function lineTotal(item: Item): number {
     );
 }
 
+export function quoteSubtotal(items: Item[]): number {
+    return roundCents(
+        items.reduce(
+            (sum, item) =>
+                sum +
+                roundCents(Number(item.quantity) * Number(item.unit_price)),
+            0,
+        ),
+    );
+}
+
 export function quoteTotal(items: Item[]): number {
     return roundCents(items.reduce((sum, item) => sum + lineTotal(item), 0));
 }

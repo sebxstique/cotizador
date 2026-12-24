@@ -1,0 +1,432 @@
+import { Head, Link, router } from '@inertiajs/react';
+import {
+    ArrowLeft,
+    Check,
+    Download,
+    ExternalLink,
+    Link2,
+    Mail,
+    Pencil,
+    Phone,
+    Trash2,
+    X,
+} from 'lucide-react';
+import { useState } from 'react';
+import { toast } from 'sonner';
+import { QuoteStatusBadge } from '@/components/quote-status-badge';
+import { Button } from '@/components/ui/button';
+import {
+    Dialog,
+    DialogClose,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogTitle,
+} from '@/components/ui/dialog';
+import { WhatsAppIcon } from '@/components/whatsapp-icon';
+import { cn } from '@/lib/utils';
+import clientRoutes from '@/routes/clients';
+import quoteRoutes from '@/routes/quotes';
+
+type Props = {
+    quote: {
+        id: number;
+        number: number;
+        client: string;
+        client_id: number;
+        client_phone: string | null;
+        client_email: string | null;
+        date: string;
+        valid_until: string | null;
+        status: string;
+        status_label: string;
+        is_final: boolean;
+        can_mark: boolean;
+        public_url: string;
+        subtotal: number;
+        total: number;
+        items: {
+            id: number;
+            description: string;
+            quantity: string;
+            unit_price: string;
+            tax_rate: string;
+            line_total: number;
+        }[];
+    };
+};
+
+const money = new Intl.NumberFormat('es-CO', {
+    style: 'currency',
+    currency: 'COP',
+    maximumFractionDigits: 2,
+});
+
+const steps = ['Creada', 'Enviada', 'Vista', 'Respondida'];
+
+const progress: Record<string, { step: number; hint: string }> = {
+    draft: {
+        step: 0,
+        hint: 'Envíala por WhatsApp o copia el enlace para que tu cliente la vea.',
+    },
+    sent: {
+        step: 1,
+        hint: 'Esperando a que tu cliente abra el enlace.',
+    },
+    viewed: {
+        step: 2,
+        hint: 'Tu cliente ya la vio. Es un buen momento para escribirle.',
+    },
+    accepted: {
+        step: 3,
+        hint: '¡Felicitaciones! Tu cliente aceptó la cotización.',
+    },
+    rejected: {
+        step: 3,
+        hint: 'Tu cliente la rechazó. Puedes preguntarle qué ajustar y crear una nueva.',
+    },
+    expired: {
+        step: 3,
+        hint: 'Venció sin respuesta. Edítala con una nueva fecha y reenvíala.',
+    },
+};
+
+export default function ShowQuote({ quote }: Props) {
+    const [deleting, setDeleting] = useState(false);
+    const current = progress[quote.status] ?? progress.draft;
+
+    const reloadSoon = () =>
+        setTimeout(() => router.reload({ only: ['quote'] }), 1000);
+
+    // Copiar el enlace también cuenta como enviarla
+    const copyLink = async () => {
+        await navigator.clipboard.writeText(quote.public_url);
+        toast.success('Enlace copiado. Pégalo donde quieras enviarlo.');
+        router.patch(
+            quoteRoutes.sent.url(quote.id),
+            {},
+            { preserveScroll: true },
+        );
+    };
+
+    const mark = (status: 'accepted' | 'rejected') =>
+        router.patch(
+            quoteRoutes.status.url(quote.id),
+            { status },
+            { preserveScroll: true },
+        );
+
+    return (
+        <>
+            <Head title={`Cotización No. ${quote.number}`} />
+
+            <div className="flex flex-col gap-6 p-4 md:p-6">
+                <div className="space-y-4">
+                    <Link
+                        href={quoteRoutes.index()}
+                        className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+                    >
+                        <ArrowLeft className="size-4" />
+                        Cotizaciones
+                    </Link>
+                    <div className="flex flex-wrap items-center justify-between gap-4">
+                        <div>
+                            <div className="flex items-center gap-3">
+                                <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
+                                    Cotización No. {quote.number}
+                                </h1>
+                                <QuoteStatusBadge
+                                    status={quote.status}
+                                    label={quote.status_label}
+                                />
+                            </div>
+                            <p className="text-muted-foreground">
+                                Para {quote.client} · {quote.date}
+                            </p>
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                            <Button
+                                className="bg-[#25d366] text-white shadow-md shadow-green-500/25 hover:bg-[#1ebe5b]"
+                                asChild
+                            >
+                                <a
+                                    href={quoteRoutes.whatsapp.url(quote.id)}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    onClick={reloadSoon}
+                                >
+                                    <WhatsAppIcon className="size-4" />
+                                    {quote.status === 'draft'
+                                        ? 'Enviar por WhatsApp'
+                                        : 'Reenviar por WhatsApp'}
+                                </a>
+                            </Button>
+                            <Button variant="outline" onClick={copyLink}>
+                                <Link2 />
+                                Copiar enlace
+                            </Button>
+                            <Button variant="outline" asChild>
+                                <a href={quoteRoutes.pdf.url(quote.id)}>
+                                    <Download />
+                                    PDF
+                                </a>
+                            </Button>
+                        </div>
+                    </div>
+                </div>
+
+                <div className="grid items-start gap-6 lg:grid-cols-3">
+                    <section className="rounded-2xl border bg-card p-6 shadow-sm lg:col-span-2">
+                        <div className="overflow-x-auto">
+                            <table className="w-full text-sm">
+                                <thead>
+                                    <tr className="border-b text-left text-muted-foreground">
+                                        <th className="py-3 font-medium">
+                                            Descripción
+                                        </th>
+                                        <th className="py-3 text-right font-medium">
+                                            Cant.
+                                        </th>
+                                        <th className="py-3 text-right font-medium">
+                                            Precio
+                                        </th>
+                                        <th className="py-3 text-right font-medium">
+                                            IVA
+                                        </th>
+                                        <th className="py-3 text-right font-medium">
+                                            Subtotal
+                                        </th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y">
+                                    {quote.items.map((item) => (
+                                        <tr key={item.id}>
+                                            <td className="py-3">
+                                                {item.description}
+                                            </td>
+                                            <td className="py-3 text-right">
+                                                {Number(item.quantity)}
+                                            </td>
+                                            <td className="py-3 text-right">
+                                                {money.format(
+                                                    Number(item.unit_price),
+                                                )}
+                                            </td>
+                                            <td className="py-3 text-right">
+                                                {Number(item.tax_rate)}%
+                                            </td>
+                                            <td className="py-3 text-right font-medium">
+                                                {money.format(item.line_total)}
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <dl className="mt-4 ml-auto max-w-xs space-y-2 text-sm">
+                            <div className="flex justify-between">
+                                <dt className="text-muted-foreground">
+                                    Subtotal
+                                </dt>
+                                <dd>{money.format(quote.subtotal)}</dd>
+                            </div>
+                            <div className="flex justify-between">
+                                <dt className="text-muted-foreground">
+                                    Impuestos
+                                </dt>
+                                <dd>
+                                    {money.format(quote.total - quote.subtotal)}
+                                </dd>
+                            </div>
+                            <div className="flex items-baseline justify-between rounded-xl bg-secondary px-3 py-2 text-secondary-foreground">
+                                <dt className="font-semibold">Total</dt>
+                                <dd className="text-xl font-extrabold">
+                                    {money.format(quote.total)}
+                                </dd>
+                            </div>
+                        </dl>
+
+                        {quote.valid_until && (
+                            <p className="mt-4 text-sm text-muted-foreground">
+                                Válida hasta el{' '}
+                                {quote.valid_until
+                                    .split('-')
+                                    .reverse()
+                                    .join('/')}
+                            </p>
+                        )}
+                    </section>
+
+                    <aside className="space-y-6">
+                        <section className="rounded-2xl border bg-card p-6 shadow-sm">
+                            <h2 className="font-semibold">Seguimiento</h2>
+                            <ol className="mt-4 space-y-3">
+                                {steps.map((step, i) => {
+                                    const done = i <= current.step;
+                                    const label =
+                                        i === 3 && current.step === 3
+                                            ? quote.status_label
+                                            : step;
+
+                                    return (
+                                        <li
+                                            key={step}
+                                            className="flex items-center gap-3 text-sm"
+                                        >
+                                            <span
+                                                className={cn(
+                                                    'flex size-7 items-center justify-center rounded-full border text-xs font-bold',
+                                                    done
+                                                        ? 'bg-brand border-transparent text-white'
+                                                        : 'text-muted-foreground',
+                                                )}
+                                            >
+                                                {done ? (
+                                                    <Check className="size-4" />
+                                                ) : (
+                                                    i + 1
+                                                )}
+                                            </span>
+                                            <span
+                                                className={cn(
+                                                    done
+                                                        ? 'font-medium'
+                                                        : 'text-muted-foreground',
+                                                )}
+                                            >
+                                                {label}
+                                            </span>
+                                        </li>
+                                    );
+                                })}
+                            </ol>
+                            <p className="mt-4 rounded-xl bg-muted/60 p-3 text-sm">
+                                {current.hint}
+                            </p>
+
+                            {quote.can_mark && (
+                                <div className="mt-4 space-y-2">
+                                    <p className="text-xs text-muted-foreground">
+                                        ¿Te respondió por otro medio?
+                                    </p>
+                                    <div className="flex gap-2">
+                                        <Button
+                                            size="sm"
+                                            variant="outline"
+                                            className="flex-1"
+                                            onClick={() => mark('accepted')}
+                                        >
+                                            <Check />
+                                            Aceptada
+                                        </Button>
+                                        <Button
+                                            size="sm"
+                                            variant="outline"
+                                            className="flex-1"
+                                            onClick={() => mark('rejected')}
+                                        >
+                                            <X />
+                                            Rechazada
+                                        </Button>
+                                    </div>
+                                </div>
+                            )}
+                        </section>
+
+                        <section className="space-y-3 rounded-2xl border bg-card p-6 text-sm shadow-sm">
+                            <div className="flex items-center justify-between">
+                                <h2 className="font-semibold">Cliente</h2>
+                                <Link
+                                    href={clientRoutes.edit(quote.client_id)}
+                                    className="text-primary hover:underline"
+                                >
+                                    Ver
+                                </Link>
+                            </div>
+                            <p className="font-medium">{quote.client}</p>
+                            {quote.client_phone && (
+                                <p className="flex items-center gap-2 text-muted-foreground">
+                                    <Phone className="size-4" />
+                                    {quote.client_phone}
+                                </p>
+                            )}
+                            {quote.client_email && (
+                                <p className="flex items-center gap-2 text-muted-foreground">
+                                    <Mail className="size-4" />
+                                    {quote.client_email}
+                                </p>
+                            )}
+                        </section>
+
+                        <section className="flex flex-col gap-2 rounded-2xl border bg-card p-4 shadow-sm">
+                            <Button
+                                variant="ghost"
+                                className="justify-start"
+                                asChild
+                            >
+                                <a
+                                    href={quote.public_url}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                >
+                                    <ExternalLink />
+                                    Ver como la ve tu cliente
+                                </a>
+                            </Button>
+                            {!quote.is_final && (
+                                <Button
+                                    variant="ghost"
+                                    className="justify-start"
+                                    asChild
+                                >
+                                    <Link href={quoteRoutes.edit(quote.id)}>
+                                        <Pencil />
+                                        Editar
+                                    </Link>
+                                </Button>
+                            )}
+                            <Button
+                                variant="ghost"
+                                className="justify-start text-destructive hover:text-destructive"
+                                onClick={() => setDeleting(true)}
+                            >
+                                <Trash2 />
+                                Eliminar
+                            </Button>
+                        </section>
+                    </aside>
+                </div>
+            </div>
+
+            <Dialog open={deleting} onOpenChange={setDeleting}>
+                <DialogContent>
+                    <DialogTitle>
+                        ¿Eliminar la cotización No. {quote.number}?
+                    </DialogTitle>
+                    <DialogDescription>
+                        Se eliminarán también sus ítems y el enlace dejará de
+                        funcionar. Esta acción no se puede deshacer.
+                    </DialogDescription>
+                    <DialogFooter className="gap-2">
+                        <DialogClose asChild>
+                            <Button variant="secondary">Cancelar</Button>
+                        </DialogClose>
+                        <Button
+                            variant="destructive"
+                            onClick={() =>
+                                router.delete(quoteRoutes.destroy.url(quote.id))
+                            }
+                        >
+                            Eliminar
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+        </>
+    );
+}
+
+ShowQuote.layout = {
+    breadcrumbs: [{ title: 'Cotizaciones', href: quoteRoutes.index() }],
+};

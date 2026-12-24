@@ -5,10 +5,13 @@ namespace App\Models;
 use App\Enums\QuoteStatus;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Barryvdh\DomPDF\PDF as DomPdf;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Str;
 
 /**
@@ -68,6 +71,36 @@ class Quote extends Model
     public function total(): float
     {
         return round($this->items->sum(fn (QuoteItem $item) => $item->lineTotal()), 2);
+    }
+
+    /** Suma antes de impuestos */
+    public function subtotal(): float
+    {
+        return round($this->items->sum(fn (QuoteItem $item) => round($item->quantity * $item->unit_price, 2)), 2);
+    }
+
+    /**
+     * Filtra por estado tal como lo ve el usuario, incluida Vencida
+     *
+     * @param  Builder<Quote>  $query
+     */
+    #[Scope]
+    protected function withCurrentStatus(Builder $query, QuoteStatus $status): void
+    {
+        $today = Date::today()->toDateString();
+        $waiting = [QuoteStatus::Sent, QuoteStatus::Viewed];
+
+        match (true) {
+            $status === QuoteStatus::Expired => $query
+                ->whereIn('status', $waiting)
+                ->where('valid_until', '<', $today),
+            in_array($status, $waiting) => $query
+                ->where('status', $status)
+                ->where(fn (Builder $query) => $query
+                    ->whereNull('valid_until')
+                    ->orWhere('valid_until', '>=', $today)),
+            default => $query->where('status', $status),
+        };
     }
 
     public function toPdf(): DomPdf
