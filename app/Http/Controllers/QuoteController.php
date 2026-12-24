@@ -103,12 +103,9 @@ class QuoteController extends Controller
 
     private function makePdf(Quote $quote): DomPdf
     {
-        $quote->load('client', 'items', 'user');
+        $quote->load('client', 'items', 'user.business');
 
-        return Pdf::loadView('pdf.quote', [
-            'quote' => $quote,
-            'business' => $quote->user->name,
-        ]);
+        return Pdf::loadView('pdf.quote', ['quote' => $quote]);
     }
 
     private function whatsappUrl(Quote $quote): string

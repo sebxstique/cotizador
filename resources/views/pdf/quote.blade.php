@@ -9,12 +9,36 @@
         th, td { border-bottom: 1px solid #ddd; padding: 8px 4px; text-align: left; }
         .num { text-align: right; }
         .total { text-align: right; font-size: 14px; font-weight: bold; margin-top: 16px; }
+        .business { border-bottom: 2px solid #222; padding-bottom: 8px; margin-bottom: 16px; }
+        .logo { float: right; max-height: 60px; max-width: 160px; }
     </style>
 </head>
 <body>
+    @php
+        $business = $quote->user->business;
+        $logo = $business?->logoDataUri();
+    @endphp
+
+    <div class="business">
+        @if ($logo)
+            <img src="{{ $logo }}" class="logo" alt="Logo">
+        @endif
+        {{-- Sin negocio configurado se usa el nombre del usuario --}}
+        <strong style="font-size: 16px;">{{ $business->name ?? $quote->user->name }}</strong>
+        @if ($business?->tax_id)
+            <br>NIT: {{ $business->tax_id }}
+        @endif
+        @if ($business?->phone)
+            <br>Tel: {{ $business->phone }}
+        @endif
+        @if ($business?->address)
+            <br>{{ $business->address }}
+        @endif
+        <div style="clear: both;"></div>
+    </div>
+
     <h1>Cotización No. {{ $quote->id }}</h1>
     <p>
-        <strong>{{ $business }}</strong><br>
         Cliente: {{ $quote->client->name }}<br>
         Fecha: {{ $quote->created_at->format('d/m/Y') }}
         @if ($quote->valid_until)
