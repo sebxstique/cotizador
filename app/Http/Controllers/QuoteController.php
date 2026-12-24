@@ -8,6 +8,7 @@ use App\Models\Client;
 use App\Models\Quote;
 use App\Models\QuoteItem;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Barryvdh\DomPDF\PDF as DomPdf;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
@@ -209,7 +210,7 @@ class QuoteController extends Controller
     {
         abort_unless($quote->user_id === $request->user()->id, 403);
 
-        return $quote->toPdf()->download("cotizacion-{$quote->number}.pdf");
+        return $this->deliver($request, $quote->toPdf(), "cotizacion-{$quote->number}.pdf");
     }
 
     // Cuenta de cobro de una cotización aceptada
@@ -220,10 +221,18 @@ class QuoteController extends Controller
 
         $quote->load('client', 'items', 'user.business');
 
-        return Pdf::loadView('pdf.collection', [
+        $pdf = Pdf::loadView('pdf.collection', [
             'quote' => $quote,
             'date' => Date::now()->translatedFormat('j \d\e F \d\e Y'),
-        ])->download("cuenta-de-cobro-{$quote->number}.pdf");
+        ]);
+
+        return $this->deliver($request, $pdf, "cuenta-de-cobro-{$quote->number}.pdf");
+    }
+
+    // Se muestra en el navegador; con ?download=1 se descarga
+    private function deliver(Request $request, DomPdf $pdf, string $filename): Response
+    {
+        return $request->boolean('download') ? $pdf->download($filename) : $pdf->stream($filename);
     }
 
     // Marca como enviada y abre WhatsApp

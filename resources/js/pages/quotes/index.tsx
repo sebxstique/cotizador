@@ -1,7 +1,9 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { ChevronRight, Download, FileText, Plus, SearchX } from 'lucide-react';
+import { ChevronRight, Eye, FileText, Plus, SearchX } from 'lucide-react';
+import { useState } from 'react';
 import { EmptyState } from '@/components/empty-state';
 import { PageHeader } from '@/components/page-header';
+import { PdfPreviewDialog } from '@/components/pdf-preview-dialog';
 import { Pagination } from '@/components/pagination';
 import type { Paginated } from '@/components/pagination';
 import { QuoteStatusBadge } from '@/components/quote-status-badge';
@@ -46,6 +48,7 @@ const money = new Intl.NumberFormat('es-CO', {
 });
 
 export default function Index({ quotes, search, status, counts }: Props) {
+    const [preview, setPreview] = useState<QuoteSummary | null>(null);
     const filtered = search || status;
 
     const filter = (value: string | null) =>
@@ -252,16 +255,14 @@ export default function Index({ quotes, search, status, counts }: Props) {
                                                         <Button
                                                             variant="ghost"
                                                             size="icon"
-                                                            asChild
+                                                            aria-label={`Ver PDF de la No. ${quote.number}`}
+                                                            onClick={() =>
+                                                                setPreview(
+                                                                    quote,
+                                                                )
+                                                            }
                                                         >
-                                                            <a
-                                                                href={quoteRoutes.pdf.url(
-                                                                    quote.id,
-                                                                )}
-                                                                aria-label={`Descargar PDF de la No. ${quote.number}`}
-                                                            >
-                                                                <Download />
-                                                            </a>
+                                                            <Eye />
                                                         </Button>
                                                         <ChevronRight className="size-4 text-muted-foreground transition group-hover:translate-x-0.5" />
                                                     </div>
@@ -277,6 +278,12 @@ export default function Index({ quotes, search, status, counts }: Props) {
                     </section>
                 )}
             </div>
+
+            <PdfPreviewDialog
+                url={preview ? quoteRoutes.pdf.url(preview.id) : null}
+                title={preview ? `Cotización No. ${preview.number}` : ''}
+                onClose={() => setPreview(null)}
+            />
         </>
     );
 }

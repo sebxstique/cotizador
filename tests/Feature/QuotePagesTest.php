@@ -141,3 +141,14 @@ test('la cuenta de cobro incluye el valor en letras', function () {
     expect($html)->toContain('CUENTA DE COBRO No. 1')
         ->toContain('VEINTITRÉS MIL OCHOCIENTOS PESOS M/CTE');
 });
+
+test('el pdf se muestra en el navegador y se descarga solo si se pide', function () {
+    $user = User::factory()->create();
+    $quote = makeQuote($user);
+
+    $inline = $this->actingAs($user)->get("/quotes/{$quote->id}/pdf")->assertOk();
+    $download = $this->actingAs($user)->get("/quotes/{$quote->id}/pdf?download=1");
+
+    expect($inline->headers->get('content-disposition'))->toStartWith('inline')
+        ->and($download->headers->get('content-disposition'))->toStartWith('attachment');
+});

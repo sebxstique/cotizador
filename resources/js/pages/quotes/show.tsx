@@ -2,7 +2,7 @@ import { Head, Link, router } from '@inertiajs/react';
 import {
     ArrowLeft,
     Check,
-    Download,
+    Eye,
     ExternalLink,
     Link2,
     Mail,
@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
+import { PdfPreviewDialog } from '@/components/pdf-preview-dialog';
 import { QuoteBreakdown } from '@/components/quote-breakdown';
 import { QuoteStatusBadge } from '@/components/quote-status-badge';
 import { Button } from '@/components/ui/button';
@@ -104,6 +105,10 @@ const progress: Record<string, { step: number; hint: string }> = {
 
 export default function ShowQuote({ quote }: Props) {
     const [deleting, setDeleting] = useState(false);
+    const [preview, setPreview] = useState<{
+        url: string;
+        title: string;
+    } | null>(null);
     const current = progress[quote.status] ?? progress.draft;
 
     const reloadSoon = () =>
@@ -176,25 +181,32 @@ export default function ShowQuote({ quote }: Props) {
                                 <Link2 />
                                 Copiar enlace
                             </Button>
-                            <Button variant="outline" asChild>
-                                <a href={quoteRoutes.pdf.url(quote.id)}>
-                                    <Download />
-                                    PDF
-                                </a>
+                            <Button
+                                variant="outline"
+                                onClick={() =>
+                                    setPreview({
+                                        url: quoteRoutes.pdf.url(quote.id),
+                                        title: `Cotización No. ${quote.number}`,
+                                    })
+                                }
+                            >
+                                <Eye />
+                                Ver PDF
                             </Button>
                             {quote.status === 'accepted' && (
                                 <Button
                                     className="bg-brand text-white hover:opacity-90"
-                                    asChild
+                                    onClick={() =>
+                                        setPreview({
+                                            url: quoteRoutes.collection.url(
+                                                quote.id,
+                                            ),
+                                            title: `Cuenta de cobro No. ${quote.number}`,
+                                        })
+                                    }
                                 >
-                                    <a
-                                        href={quoteRoutes.collection.url(
-                                            quote.id,
-                                        )}
-                                    >
-                                        <Receipt />
-                                        Cuenta de cobro
-                                    </a>
+                                    <Receipt />
+                                    Cuenta de cobro
                                 </Button>
                             )}
                         </div>
@@ -433,6 +445,12 @@ export default function ShowQuote({ quote }: Props) {
                     </aside>
                 </div>
             </div>
+
+            <PdfPreviewDialog
+                url={preview?.url ?? null}
+                title={preview?.title ?? ''}
+                onClose={() => setPreview(null)}
+            />
 
             <Dialog open={deleting} onOpenChange={setDeleting}>
                 <DialogContent>
