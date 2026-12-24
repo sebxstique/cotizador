@@ -45,8 +45,9 @@ class SharedQuoteController extends Controller
                 'client' => $quote->client->name,
                 'date' => $quote->created_at?->format('d/m/Y'),
                 'valid_until' => $quote->valid_until,
+                'terms' => $quote->terms,
                 'items' => $quote->items->map(fn (QuoteItem $item) => [
-                    ...$item->only('description', 'quantity', 'unit_price', 'tax_rate'),
+                    ...$item->only('description', 'quantity', 'unit_price', 'discount_rate', 'tax_rate'),
                     'tax_label' => $item->tax_type->label(),
                     'line_total' => $item->lineTotal(),
                 ]),

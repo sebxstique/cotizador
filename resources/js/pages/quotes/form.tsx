@@ -26,6 +26,7 @@ type Item = {
     description: string;
     quantity: string;
     unit_price: string;
+    discount_rate: string;
     tax_type: string;
     tax_rate: string;
 };
@@ -43,9 +44,11 @@ type Props = {
         withholding_income_rate: string;
         withholding_vat_rate: string;
         withholding_ica_rate: string;
+        terms: string | null;
     } | null;
     clients: { id: number; name: string; phone: string | null }[];
     selectedClient: number | null;
+    defaultTerms?: string | null;
     chargesVat: boolean;
     withholdingPresets: { income: Preset[]; vat: Preset[] };
     uvt: { year: number; value: number };
@@ -80,6 +83,7 @@ export default function QuoteForm({
     quote,
     clients,
     selectedClient,
+    defaultTerms,
     chargesVat,
     withholdingPresets,
     uvt,
@@ -90,6 +94,7 @@ export default function QuoteForm({
         description: '',
         quantity: '1',
         unit_price: '',
+        discount_rate: '0',
         tax_type: chargesVat ? 'iva' : 'none',
         tax_rate: chargesVat ? '19' : '0',
     };
@@ -111,6 +116,7 @@ export default function QuoteForm({
                       description: String(item.description),
                       quantity: clean(item.quantity),
                       unit_price: clean(item.unit_price),
+                      discount_rate: clean(item.discount_rate ?? 0),
                       tax_type: String(item.tax_type),
                       tax_rate: clean(item.tax_rate),
                   }))
@@ -121,6 +127,7 @@ export default function QuoteForm({
             withholding_ica_per_mil: clean(
                 Number(quote?.withholding_ica_rate ?? 0) * 10,
             ),
+            terms: quote ? (quote.terms ?? '') : (defaultTerms ?? ''),
         },
     );
     const allErrors = errors as Record<string, string>;
@@ -292,10 +299,11 @@ export default function QuoteForm({
                             </div>
                             <InputError message={errors.items} />
 
-                            <div className="hidden grid-cols-[1fr_4.5rem_7.5rem_9rem_7rem_2.5rem] gap-2 text-xs font-medium text-muted-foreground md:grid">
+                            <div className="hidden grid-cols-[1fr_4.5rem_7rem_4.5rem_8.5rem_6.5rem_2.5rem] gap-2 text-xs font-medium text-muted-foreground md:grid">
                                 <span>Descripción</span>
                                 <span>Cantidad</span>
                                 <span>Precio unitario</span>
+                                <span>Desc. %</span>
                                 <span>Impuesto</span>
                                 <span className="text-right">Subtotal</span>
                                 <span />
@@ -320,7 +328,7 @@ export default function QuoteForm({
                                     return (
                                         <li
                                             key={index}
-                                            className="grid grid-cols-2 gap-2 rounded-xl border p-3 md:grid-cols-[1fr_4.5rem_7.5rem_9rem_7rem_2.5rem] md:items-start md:border-0 md:p-0"
+                                            className="grid grid-cols-2 gap-2 rounded-xl border p-3 md:grid-cols-[1fr_4.5rem_7rem_4.5rem_8.5rem_6.5rem_2.5rem] md:items-start md:border-0 md:p-0"
                                         >
                                             <div className="col-span-2 grid gap-1 md:col-span-1">
                                                 <ProductAutocomplete
@@ -360,6 +368,10 @@ export default function QuoteForm({
                                                     [
                                                         'unit_price',
                                                         'Precio unitario',
+                                                    ],
+                                                    [
+                                                        'discount_rate',
+                                                        'Desc. %',
                                                     ],
                                                 ] as const
                                             ).map(([key, label]) => (
@@ -472,6 +484,29 @@ export default function QuoteForm({
                                 <Plus />
                                 Agregar ítem
                             </Button>
+                        </section>
+
+                        <section className="space-y-3 rounded-2xl border bg-card p-6 shadow-sm">
+                            <div>
+                                <h2 className="text-lg font-semibold">
+                                    Condiciones comerciales
+                                </h2>
+                                <p className="text-sm text-muted-foreground">
+                                    Forma de pago, tiempo de entrega, garantía…
+                                    Aparecen en la cotización y el PDF.
+                                </p>
+                            </div>
+                            <textarea
+                                id="terms"
+                                rows={4}
+                                value={data.terms}
+                                onChange={(e) =>
+                                    setData('terms', e.target.value)
+                                }
+                                placeholder="Ej.: 50 % de anticipo y 50 % contra entrega. Entrega en 8 días hábiles."
+                                className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-xs focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
+                            />
+                            <InputError message={errors.terms} />
                         </section>
 
                         <section className="rounded-2xl border bg-card shadow-sm">

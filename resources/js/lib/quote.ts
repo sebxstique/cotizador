@@ -3,6 +3,7 @@
 type Item = {
     quantity: string | number;
     unit_price: string | number;
+    discount_rate?: string | number;
     tax_rate: string | number;
     tax_type?: string;
 };
@@ -14,6 +15,8 @@ export type Withholdings = {
 };
 
 export type Breakdown = {
+    gross: number;
+    discount: number;
     subtotal: number;
     vat: number;
     consumption: number;
@@ -36,13 +39,24 @@ export const taxOptions = [
 const roundCents = (value: number) =>
     Math.round((value + Number.EPSILON) * 100) / 100;
 
-const base = (item: Item) =>
+const discountFactor = (item: Item) =>
+    1 - Number(item.discount_rate ?? 0) / 100;
+
+// Valor antes de descuento
+const gross = (item: Item) =>
     roundCents(Number(item.quantity) * Number(item.unit_price));
+
+// Base gravable: con descuento y antes de impuestos
+const base = (item: Item) =>
+    roundCents(
+        Number(item.quantity) * Number(item.unit_price) * discountFactor(item),
+    );
 
 export function lineTotal(item: Item): number {
     return roundCents(
         Number(item.quantity) *
             Number(item.unit_price) *
+            discountFactor(item) *
             (1 + Number(item.tax_rate) / 100),
     );
 }
@@ -74,7 +88,13 @@ export function quoteBreakdown(
     const vatWithheld = roundCents((vat * Number(withholdings.vat)) / 100);
     const ica = roundCents((subtotal * Number(withholdings.ica)) / 100);
 
+    const grossTotal = roundCents(
+        items.reduce((sum, item) => sum + gross(item), 0),
+    );
+
     return {
+        gross: grossTotal,
+        discount: roundCents(grossTotal - subtotal),
         subtotal,
         vat,
         consumption: taxOf('inc'),

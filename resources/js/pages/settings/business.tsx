@@ -25,6 +25,7 @@ type Business = {
     bank_account_type: string | null;
     bank_account_number: string | null;
     payment_notes: string | null;
+    default_terms: string | null;
 };
 
 type Form = {
@@ -41,6 +42,7 @@ type Form = {
     bank_account_type: string;
     bank_account_number: string;
     payment_notes: string;
+    default_terms: string;
     logo: File | null;
 };
 
@@ -109,6 +111,7 @@ export default function BusinessSettings({
             bank_account_type: business?.bank_account_type ?? '',
             bank_account_number: business?.bank_account_number ?? '',
             payment_notes: business?.payment_notes ?? '',
+            default_terms: business?.default_terms ?? '',
             logo: null,
         },
     );
@@ -264,6 +267,25 @@ export default function BusinessSettings({
                         {textField(paymentFields[1])}
                         {textField(paymentFields[2])}
                     </div>
+                </Section>
+
+                <Section
+                    title="Condiciones comerciales"
+                    description="Se copian a cada cotización nueva; puedes ajustarlas en cada una."
+                >
+                    <textarea
+                        id="default_terms"
+                        rows={5}
+                        value={data.default_terms}
+                        onChange={(e) =>
+                            setData('default_terms', e.target.value)
+                        }
+                        placeholder={
+                            'Ej.:\n• Forma de pago: 50 % de anticipo y 50 % contra entrega.\n• Tiempo de entrega: 8 días hábiles.\n• Garantía: 6 meses.'
+                        }
+                        className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-xs focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
+                    />
+                    <InputError message={errors.default_terms} />
                 </Section>
 
                 <Section

@@ -25,6 +25,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('notifications/read-all', [NotificationController::class, 'readAll'])->name('notifications.read-all');
     Route::resource('quotes', QuoteController::class);
     Route::patch('quotes/{quote}/status', [QuoteController::class, 'updateStatus'])->name('quotes.status');
+    Route::post('quotes/{quote}/duplicate', [QuoteController::class, 'duplicate'])->name('quotes.duplicate');
     Route::get('quotes/{quote}/followup', [QuoteController::class, 'followUp'])->name('quotes.followup');
     Route::get('quotes/{quote}/cuenta-de-cobro', [QuoteController::class, 'collection'])->name('quotes.collection');
     Route::patch('quotes/{quote}/sent', [QuoteController::class, 'markSent'])->name('quotes.sent');

@@ -16,6 +16,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Date;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
@@ -26,6 +27,7 @@ use Illuminate\Support\Str;
  * @property string $public_id
  * @property QuoteStatus $status
  * @property string|null $valid_until
+ * @property string|null $terms
  * @property float $withholding_income_rate
  * @property float $withholding_vat_rate
  * @property float $withholding_ica_rate
@@ -42,7 +44,7 @@ class Quote extends Model
 {
     // status no es asignable: solo cambia con los métodos de abajo
     protected $fillable = [
-        'client_id', 'valid_until',
+        'client_id', 'valid_until', 'terms',
         'withholding_income_rate', 'withholding_vat_rate', 'withholding_ica_rate',
     ];
 
@@ -111,11 +113,12 @@ class Quote extends Model
     /**
      * Desglose completo: impuestos por tipo, retenciones y neto a pagar
      *
-     * @return array{subtotal: float, vat: float, consumption: float, total: float, withholding_income: float, withholding_vat: float, withholding_ica: float, net: float}
+     * @return array{gross: float, discount: float, subtotal: float, vat: float, consumption: float, total: float, withholding_income: float, withholding_vat: float, withholding_ica: float, net: float}
      */
     public function breakdown(): array
     {
         $subtotal = $this->subtotal();
+        $gross = round($this->items->sum(fn (QuoteItem $item) => $item->gross()), 2);
         $taxOf = fn (TaxType $type) => round($this->items
             ->filter(fn (QuoteItem $item) => $item->tax_type === $type)
             ->sum(fn (QuoteItem $item) => $item->tax()), 2);
@@ -128,6 +131,8 @@ class Quote extends Model
         $ica = round($subtotal * $this->withholding_ica_rate / 100, 2);
 
         return [
+            'gross' => $gross,
+            'discount' => round($gross - $subtotal, 2),
             'subtotal' => $subtotal,
             'vat' => $vat,
             'consumption' => $taxOf(TaxType::Consumption),
@@ -284,6 +289,28 @@ class Quote extends Model
             'note' => $this->response_note,
             'ip' => $this->response_ip,
         ];
+    }
+
+    /** Copia en borrador con los mismos ítems y condiciones, y nueva vigencia de 15 días */
+    public function duplicate(): Quote
+    {
+        $this->loadMissing('items');
+
+        return DB::transaction(function () {
+            $copy = $this->user->quotes()->create([
+                ...$this->only(
+                    'client_id', 'terms',
+                    'withholding_income_rate', 'withholding_vat_rate', 'withholding_ica_rate',
+                ),
+                'valid_until' => Date::today()->addDays(15)->toDateString(),
+            ]);
+
+            $copy->items()->createMany($this->items->map->only(
+                'description', 'quantity', 'unit_price', 'discount_rate', 'tax_type', 'tax_rate',
+            ));
+
+            return $copy;
+        });
     }
 
     /** Cambia el estado; status no es asignable en masa */

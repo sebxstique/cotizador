@@ -36,6 +36,12 @@ export function QuoteBreakdown({
 
     return (
         <dl className={cn('space-y-2 text-sm', className)}>
+            {breakdown.discount > 0 && (
+                <>
+                    {row('Antes de descuento', breakdown.gross)}
+                    {row('Descuento', breakdown.discount, true)}
+                </>
+            )}
             {row('Subtotal', breakdown.subtotal)}
             {breakdown.vat > 0 && row('IVA', breakdown.vat)}
             {breakdown.consumption > 0 &&

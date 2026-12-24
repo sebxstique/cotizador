@@ -2,6 +2,7 @@ import { Head, Link, router } from '@inertiajs/react';
 import {
     ArrowLeft,
     Check,
+    Copy,
     Eye,
     ExternalLink,
     History,
@@ -43,6 +44,7 @@ type Props = {
         client_email: string | null;
         date: string;
         valid_until: string | null;
+        terms: string | null;
         status: string;
         status_label: string;
         is_final: boolean;
@@ -74,6 +76,7 @@ type Props = {
             unit_price: string;
             tax_rate: string;
             tax_label: string;
+            discount_rate: string;
             line_total: number;
         }[];
     };
@@ -262,6 +265,16 @@ export default function ShowQuote({ quote }: Props) {
                                         <tr key={item.id}>
                                             <td className="py-3">
                                                 {item.description}
+                                                {Number(item.discount_rate) >
+                                                    0 && (
+                                                    <span className="ml-2 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">
+                                                        −
+                                                        {Number(
+                                                            item.discount_rate,
+                                                        )}
+                                                        %
+                                                    </span>
+                                                )}
                                             </td>
                                             <td className="py-3 text-right">
                                                 {Number(item.quantity)}
@@ -298,6 +311,17 @@ export default function ShowQuote({ quote }: Props) {
                                     .reverse()
                                     .join('/')}
                             </p>
+                        )}
+
+                        {quote.terms && (
+                            <div className="mt-6 rounded-xl bg-muted/50 p-4 text-sm">
+                                <p className="mb-1 font-semibold">
+                                    Condiciones comerciales
+                                </p>
+                                <p className="whitespace-pre-line text-muted-foreground">
+                                    {quote.terms}
+                                </p>
+                            </div>
                         )}
                     </section>
 
@@ -540,6 +564,18 @@ export default function ShowQuote({ quote }: Props) {
                                     </Link>
                                 </Button>
                             )}
+                            <Button
+                                variant="ghost"
+                                className="justify-start"
+                                onClick={() =>
+                                    router.post(
+                                        quoteRoutes.duplicate.url(quote.id),
+                                    )
+                                }
+                            >
+                                <Copy />
+                                Duplicar
+                            </Button>
                             <Button
                                 variant="ghost"
                                 className="justify-start text-destructive hover:text-destructive"

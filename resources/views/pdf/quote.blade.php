@@ -91,7 +91,12 @@
             </tr>
             @foreach ($quote->items as $item)
                 <tr class="{{ $loop->even ? 'even' : '' }}">
-                    <td>{{ $item->description }}</td>
+                    <td>
+                        {{ $item->description }}
+                        @if ($item->discount_rate > 0)
+                            <span class="muted">(desc. {{ $item->discount_rate + 0 }} %)</span>
+                        @endif
+                    </td>
                     <td class="num">{{ $item->quantity + 0 }}</td>
                     <td class="num">{{ $money($item->unit_price) }}</td>
                     <td class="num">{{ $item->tax_rate > 0 ? ($item->tax_rate + 0).'%' : $item->tax_type->label() }}</td>
@@ -110,6 +115,16 @@
         @endphp
 
         <table class="totals">
+            @if ($breakdown['discount'] > 0)
+                <tr>
+                    <td class="muted">Antes de descuento</td>
+                    <td class="num">{{ $money($breakdown['gross']) }}</td>
+                </tr>
+                <tr>
+                    <td class="muted">Descuento</td>
+                    <td class="num">− {{ $money($breakdown['discount']) }}</td>
+                </tr>
+            @endif
             <tr>
                 <td class="muted">Subtotal</td>
                 <td class="num">{{ $money($breakdown['subtotal']) }}</td>
@@ -146,6 +161,13 @@
 
         @if ($business && ! $business->tax_regime->chargesVat())
             <p class="muted" style="margin-top: 12px;">No responsable de IVA.</p>
+        @endif
+
+        @if ($quote->terms)
+            <div class="client" style="margin-top: 20px;">
+                <div class="label">CONDICIONES COMERCIALES</div>
+                <div style="margin-top: 4px;">{!! nl2br(e($quote->terms)) !!}</div>
+            </div>
         @endif
 
         {{-- Constancia de aceptación (Ley 527 de 1999) --}}

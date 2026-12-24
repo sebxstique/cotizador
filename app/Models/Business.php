@@ -27,6 +27,7 @@ use Illuminate\Support\Facades\Storage;
  * @property string|null $bank_account_type
  * @property string|null $bank_account_number
  * @property string|null $payment_notes
+ * @property string|null $default_terms
  */
 class Business extends Model
 {
@@ -37,6 +38,7 @@ class Business extends Model
         'name', 'document_type', 'document_number', 'tax_regime',
         'phone', 'email', 'address', 'city',
         'bank_name', 'bank_account_type', 'bank_account_number', 'payment_notes',
+        'default_terms',
     ];
 
     /** @return array<string, string> */

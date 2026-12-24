@@ -42,12 +42,14 @@ type Props = {
         client: string;
         date: string;
         valid_until: string | null;
+        terms: string | null;
         items: {
             description: string;
             quantity: string;
             unit_price: string;
             tax_rate: string;
             tax_label: string;
+            discount_rate: string;
             line_total: number;
         }[];
         total: number;
@@ -188,6 +190,16 @@ export default function PublicQuote({ business, quote }: Props) {
                                         <tr key={index} className="border-b">
                                             <td className="py-3">
                                                 {item.description}
+                                                {Number(item.discount_rate) >
+                                                    0 && (
+                                                    <span className="ml-2 text-xs font-medium text-emerald-600">
+                                                        (−
+                                                        {Number(
+                                                            item.discount_rate,
+                                                        )}
+                                                        %)
+                                                    </span>
+                                                )}
                                             </td>
                                             <td className="py-3 text-right">
                                                 {Number(item.quantity)}
@@ -215,6 +227,17 @@ export default function PublicQuote({ business, quote }: Props) {
                             breakdown={quote.breakdown}
                             className="mt-6 ml-auto max-w-xs"
                         />
+
+                        {quote.terms && (
+                            <div className="mt-6 rounded-xl bg-muted/50 p-4 text-sm">
+                                <p className="mb-1 font-semibold">
+                                    Condiciones comerciales
+                                </p>
+                                <p className="whitespace-pre-line text-muted-foreground">
+                                    {quote.terms}
+                                </p>
+                            </div>
+                        )}
                     </div>
 
                     <div className="flex flex-col items-center gap-4 rounded-2xl border bg-card p-6 text-center shadow-sm">

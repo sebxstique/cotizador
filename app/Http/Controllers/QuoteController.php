@@ -66,6 +66,8 @@ class QuoteController extends Controller
             'clients' => $clients,
             // Cliente elegido al volver de crearlo
             'selectedClient' => $clients->firstWhere('id', $request->integer('client'))?->id,
+            // Condiciones habituales del negocio como punto de partida
+            'defaultTerms' => $request->user()->business?->default_terms,
             ...$this->taxContext($request),
         ]);
     }
@@ -101,8 +103,9 @@ class QuoteController extends Controller
                 'client_email' => $quote->client->email,
                 'client_id' => $quote->client_id,
                 'valid_until' => $quote->valid_until,
+                'terms' => $quote->terms,
                 'items' => $quote->items->map(fn (QuoteItem $item) => [
-                    ...$item->only('id', 'description', 'quantity', 'unit_price', 'tax_rate'),
+                    ...$item->only('id', 'description', 'quantity', 'unit_price', 'discount_rate', 'tax_rate'),
                     'tax_label' => $item->tax_type->label(),
                     'line_total' => $item->lineTotal(),
                 ]),
@@ -146,7 +149,8 @@ class QuoteController extends Controller
                 'status' => $quote->status->value,
                 'client_id' => $quote->client_id,
                 'valid_until' => $quote->valid_until,
-                'items' => $quote->items->map->only('description', 'quantity', 'unit_price', 'tax_type', 'tax_rate'),
+                'terms' => $quote->terms,
+                'items' => $quote->items->map->only('description', 'quantity', 'unit_price', 'discount_rate', 'tax_type', 'tax_rate'),
                 ...$quote->only('withholding_income_rate', 'withholding_vat_rate', 'withholding_ica_rate'),
             ],
             'clients' => $this->clients($request),
@@ -209,6 +213,17 @@ class QuoteController extends Controller
         $quote->markSent();
 
         return back();
+    }
+
+    public function duplicate(Request $request, Quote $quote): RedirectResponse
+    {
+        abort_unless($quote->user_id === $request->user()->id, 403);
+
+        $copy = $quote->duplicate();
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => "Copia creada como cotización No. {$copy->number}. Ajústala y envíala."]);
+
+        return to_route('quotes.edit', $copy);
     }
 
     public function destroy(Request $request, Quote $quote): RedirectResponse
@@ -393,17 +408,20 @@ class QuoteController extends Controller
             'items.*.description' => ['required', 'string', 'max:255'],
             'items.*.quantity' => ['required', 'numeric', 'gt:0', 'max:99999999'],
             'items.*.unit_price' => ['required', 'numeric', 'min:0', 'max:9999999999'],
+            'items.*.discount_rate' => ['nullable', 'numeric', 'between:0,100'],
             'items.*.tax_type' => ['nullable', Rule::enum(TaxType::class)],
             'items.*.tax_rate' => ['required', 'numeric', 'between:0,100'],
             'withholding_income_rate' => ['nullable', 'numeric', 'between:0,100'],
             'withholding_vat_rate' => ['nullable', 'numeric', 'between:0,100'],
             'withholding_ica_rate' => ['nullable', 'numeric', 'between:0,100'],
+            'terms' => ['nullable', 'string', 'max:2000'],
         ]);
 
         // El servidor decide la tarifa final: un no responsable no cobra impuestos
         $chargesVat = $request->user()->chargesVat();
         $data['items'] = array_map(fn (array $item) => [
             ...$item,
+            'discount_rate' => $item['discount_rate'] ?? 0,
             ...TaxType::resolve($item['tax_type'] ?? null, $item['tax_rate'], $chargesVat),
         ], $data['items']);
 

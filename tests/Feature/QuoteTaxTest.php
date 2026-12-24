@@ -30,6 +30,8 @@ test('el desglose separa impuestos, retenciones y neto a pagar', function () {
     // Base 230.000; IVA 19.000; consumo 8.000; total 257.000
     // Retefuente 5.750 (2,5 %), ReteIVA 2.850 (15 % del IVA), ReteICA 2.221,80 (9,66 por mil)
     expect($user->quotes()->first()->breakdown())->toEqual([
+        'gross' => 230000.0,
+        'discount' => 0.0,
         'subtotal' => 230000.0,
         'vat' => 19000.0,
         'consumption' => 8000.0,
@@ -65,4 +67,22 @@ test('un negocio no responsable de IVA no cobra impuestos', function () {
     $quote = $user->quotes()->first();
     expect($quote->items->every(fn ($item) => $item->tax_type === TaxType::None))->toBeTrue()
         ->and($quote->breakdown()['total'])->toBe(230000.0);
+});
+
+test('el descuento reduce la base antes del IVA', function () {
+    $user = User::factory()->create();
+    $client = $user->clients()->create(['name' => 'Cliente']);
+
+    $this->actingAs($user)->post('/quotes', [
+        'client_id' => $client->id,
+        'items' => [['description' => 'Servicio', 'quantity' => 2, 'unit_price' => 100000, 'discount_rate' => 10, 'tax_type' => 'iva', 'tax_rate' => 19]],
+    ])->assertSessionHasNoErrors();
+
+    // Bruto 200.000; descuento 20.000; base 180.000; IVA 34.200
+    expect($user->quotes()->first()->breakdown())
+        ->gross->toBe(200000.0)
+        ->discount->toBe(20000.0)
+        ->subtotal->toBe(180000.0)
+        ->vat->toBe(34200.0)
+        ->total->toBe(214200.0);
 });

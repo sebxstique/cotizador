@@ -24,6 +24,7 @@ class BusinessController extends Controller
                 'name', 'document_type', 'document_number', 'tax_regime',
                 'phone', 'email', 'address', 'city',
                 'bank_name', 'bank_account_type', 'bank_account_number', 'payment_notes',
+                'default_terms',
             ),
             'logo' => $business?->logoDataUri(),
         ]);
@@ -45,6 +46,7 @@ class BusinessController extends Controller
             'bank_account_type' => ['nullable', Rule::in(['savings', 'checking'])],
             'bank_account_number' => ['nullable', 'string', 'max:30'],
             'payment_notes' => ['nullable', 'string', 'max:255'],
+            'default_terms' => ['nullable', 'string', 'max:2000'],
             'logo' => ['nullable', 'image', 'mimes:png,jpg,jpeg', 'max:1024'],
         ], [
             'logo.uploaded' => $this->uploadErrorMessage($request),
