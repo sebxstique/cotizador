@@ -6,6 +6,7 @@ use App\Enums\QuoteStatus;
 use App\Enums\TaxType;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Barryvdh\DomPDF\PDF as DomPdf;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -26,6 +27,12 @@ use Illuminate\Support\Str;
  * @property float $withholding_income_rate
  * @property float $withholding_vat_rate
  * @property float $withholding_ica_rate
+ * @property CarbonImmutable|null $responded_at
+ * @property string|null $response_name
+ * @property string|null $response_document
+ * @property string|null $response_note
+ * @property string|null $response_ip
+ * @property string|null $response_user_agent
  */
 class Quote extends Model
 {
@@ -53,6 +60,7 @@ class Quote extends Model
     {
         return [
             'status' => QuoteStatus::class,
+            'responded_at' => 'datetime',
         ];
     }
 
@@ -172,6 +180,39 @@ class Quote extends Model
         if ($this->status === QuoteStatus::Sent) {
             $this->changeStatus(QuoteStatus::Viewed);
         }
+    }
+
+    /**
+     * Guarda la respuesta con su constancia: quién, cuándo y desde dónde
+     *
+     * @param  array{name?: string|null, document?: string|null, note?: string|null}  $evidence
+     */
+    public function recordResponse(QuoteStatus $status, array $evidence, ?string $ip, ?string $userAgent): void
+    {
+        $this->status = $status;
+        $this->responded_at = Date::now();
+        $this->response_name = $evidence['name'] ?? null;
+        $this->response_document = $evidence['document'] ?? null;
+        $this->response_note = $evidence['note'] ?? null;
+        $this->response_ip = $ip;
+        $this->response_user_agent = $userAgent ? Str::limit($userAgent, 250, '') : null;
+        $this->save();
+    }
+
+    /** @return array{at: string, name: string|null, document: string|null, note: string|null, ip: string|null}|null */
+    public function responseEvidence(): ?array
+    {
+        if (! $this->responded_at) {
+            return null;
+        }
+
+        return [
+            'at' => $this->responded_at->format('d/m/Y h:i a'),
+            'name' => $this->response_name,
+            'document' => $this->response_document,
+            'note' => $this->response_note,
+            'ip' => $this->response_ip,
+        ];
     }
 
     /** Cambia el estado; status no es asignable en masa */

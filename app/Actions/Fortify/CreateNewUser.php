@@ -22,12 +22,20 @@ class CreateNewUser implements CreatesNewUsers
         Validator::make($input, [
             ...$this->profileRules(),
             'password' => $this->passwordRules(),
+            // Autorización de tratamiento de datos (Ley 1581 de 2012)
+            'privacy' => ['accepted'],
+        ], [
+            'privacy.accepted' => 'Debes aceptar los términos y la política de tratamiento de datos.',
         ])->validate();
 
-        return User::create([
+        $user = User::create([
             'name' => $input['name'],
             'email' => $input['email'],
             'password' => $input['password'],
         ]);
+
+        $user->forceFill(['privacy_accepted_at' => now()])->save();
+
+        return $user;
     }
 }

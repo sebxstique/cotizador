@@ -44,6 +44,13 @@ type Props = {
         status_label: string;
         is_final: boolean;
         can_mark: boolean;
+        evidence: {
+            at: string;
+            name: string | null;
+            document: string | null;
+            note: string | null;
+            ip: string | null;
+        } | null;
         public_url: string;
         total: number;
         breakdown: Breakdown;
@@ -291,6 +298,31 @@ export default function ShowQuote({ quote }: Props) {
                             <p className="mt-4 rounded-xl bg-muted/60 p-3 text-sm">
                                 {current.hint}
                             </p>
+
+                            {quote.evidence && (
+                                <div className="mt-4 space-y-1 rounded-xl border p-3 text-xs text-muted-foreground">
+                                    <p className="font-semibold text-foreground">
+                                        Constancia de respuesta
+                                    </p>
+                                    {quote.evidence.name && (
+                                        <p>
+                                            {quote.evidence.name}
+                                            {quote.evidence.document &&
+                                                ` · ${quote.evidence.document}`}
+                                        </p>
+                                    )}
+                                    <p>
+                                        {quote.evidence.at}
+                                        {quote.evidence.ip &&
+                                            ` · IP ${quote.evidence.ip}`}
+                                    </p>
+                                    {quote.evidence.note && (
+                                        <p className="pt-1 text-foreground italic">
+                                            “{quote.evidence.note}”
+                                        </p>
+                                    )}
+                                </div>
+                            )}
 
                             {quote.can_mark && (
                                 <div className="mt-4 space-y-2">

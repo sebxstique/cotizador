@@ -103,6 +103,7 @@ class QuoteController extends Controller
                 ]),
                 'breakdown' => $quote->breakdown(),
                 'public_url' => route('quotes.shared', $quote->public_id),
+                'evidence' => $quote->responseEvidence(),
                 'can_mark' => in_array($status, [QuoteStatus::Sent, QuoteStatus::Viewed, QuoteStatus::Expired]),
             ],
         ]);
@@ -170,7 +171,12 @@ class QuoteController extends Controller
             'status' => ['required', Rule::enum(QuoteStatus::class)->only([QuoteStatus::Accepted, QuoteStatus::Rejected])],
         ]);
 
-        $quote->changeStatus(QuoteStatus::from($data['status']));
+        $quote->recordResponse(
+            QuoteStatus::from($data['status']),
+            ['note' => 'Marcada por el negocio: el cliente respondió por otro medio.'],
+            $request->ip(),
+            $request->userAgent(),
+        );
 
         return back();
     }

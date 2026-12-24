@@ -3,10 +3,11 @@ import InputError from '@/components/input-error';
 import PasswordInput from '@/components/password-input';
 import TextLink from '@/components/text-link';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
-import { login } from '@/routes';
+import { login, privacy, terms } from '@/routes';
 import { store } from '@/routes/register';
 
 type Props = {
@@ -90,6 +91,40 @@ export default function Register({ passwordRules }: Props) {
                                 <InputError
                                     message={errors.password_confirmation}
                                 />
+                            </div>
+
+                            <div className="grid gap-2">
+                                <div className="flex items-start gap-3">
+                                    <Checkbox
+                                        id="privacy"
+                                        name="privacy"
+                                        value="1"
+                                        tabIndex={5}
+                                        className="mt-0.5"
+                                    />
+                                    <Label
+                                        htmlFor="privacy"
+                                        className="text-sm leading-snug font-normal text-muted-foreground"
+                                    >
+                                        Acepto los{' '}
+                                        <TextLink
+                                            href={terms()}
+                                            target="_blank"
+                                        >
+                                            términos de uso
+                                        </TextLink>{' '}
+                                        y autorizo el tratamiento de mis datos
+                                        según la{' '}
+                                        <TextLink
+                                            href={privacy()}
+                                            target="_blank"
+                                        >
+                                            política de privacidad
+                                        </TextLink>
+                                        .
+                                    </Label>
+                                </div>
+                                <InputError message={errors.privacy} />
                             </div>
 
                             <Button

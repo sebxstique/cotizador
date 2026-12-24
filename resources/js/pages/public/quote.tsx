@@ -1,8 +1,12 @@
-import { Head, router } from '@inertiajs/react';
+import { Head, useForm } from '@inertiajs/react';
+import { Landmark } from 'lucide-react';
 import { useState } from 'react';
+import type { FormEvent } from 'react';
+import InputError from '@/components/input-error';
 import { QuoteBreakdown } from '@/components/quote-breakdown';
 import { QuoteStatusBadge } from '@/components/quote-status-badge';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import {
     Dialog,
     DialogClose,
@@ -11,7 +15,10 @@ import {
     DialogFooter,
     DialogTitle,
 } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import type { Breakdown } from '@/lib/quote';
+import { privacy } from '@/routes';
 import quoteRoutes from '@/routes/quotes';
 
 type Props = {
@@ -22,6 +29,12 @@ type Props = {
         phone: string | null;
         address: string | null;
         logo: string | null;
+        payment: {
+            bank_name: string | null;
+            bank_account_type: string | null;
+            bank_account_number: string | null;
+            payment_notes: string | null;
+        } | null;
     };
     quote: {
         public_id: string;
@@ -42,7 +55,16 @@ type Props = {
         status: string;
         status_label: string;
         can_respond: boolean;
+        evidence: Evidence | null;
     };
+};
+
+export type Evidence = {
+    at: string;
+    name: string | null;
+    document: string | null;
+    note: string | null;
+    ip: string | null;
 };
 
 const money = new Intl.NumberFormat('es-CO', {
@@ -72,25 +94,26 @@ const messages: Record<string, string> = {
 
 export default function PublicQuote({ business, quote }: Props) {
     const [answer, setAnswer] = useState<keyof typeof answers | null>(null);
-    const [processing, setProcessing] = useState(false);
+    const { data, setData, post, processing, errors, clearErrors } = useForm({
+        status: '',
+        name: '',
+        document: '',
+        consent: false,
+        note: '',
+    });
 
-    const confirm = () => {
-        if (!answer) {
-            return;
-        }
+    const open = (value: keyof typeof answers) => {
+        clearErrors();
+        setData('status', value);
+        setAnswer(value);
+    };
 
-        router.post(
-            quoteRoutes.shared.respond.url(quote.public_id),
-            { status: answer },
-            {
-                preserveScroll: true,
-                onStart: () => setProcessing(true),
-                onFinish: () => {
-                    setProcessing(false);
-                    setAnswer(null);
-                },
-            },
-        );
+    const confirm = (e: FormEvent) => {
+        e.preventDefault();
+        post(quoteRoutes.shared.respond.url(quote.public_id), {
+            preserveScroll: true,
+            onSuccess: () => setAnswer(null),
+        });
     };
 
     return (
@@ -203,14 +226,14 @@ export default function PublicQuote({ business, quote }: Props) {
                                 <div className="flex flex-wrap justify-center gap-3">
                                     <Button
                                         size="lg"
-                                        onClick={() => setAnswer('accepted')}
+                                        onClick={() => open('accepted')}
                                     >
                                         Aceptar cotización
                                     </Button>
                                     <Button
                                         size="lg"
                                         variant="outline"
-                                        onClick={() => setAnswer('rejected')}
+                                        onClick={() => open('rejected')}
                                     >
                                         Rechazar
                                     </Button>
@@ -223,6 +246,14 @@ export default function PublicQuote({ business, quote }: Props) {
                                 </p>
                             )
                         )}
+                        {quote.evidence?.name && (
+                            <p className="text-xs text-muted-foreground">
+                                Respuesta registrada por {quote.evidence.name}
+                                {quote.evidence.document &&
+                                    ` (${quote.evidence.document})`}{' '}
+                                el {quote.evidence.at}.
+                            </p>
+                        )}
                         <a
                             href={quoteRoutes.shared.pdf.url(quote.public_id)}
                             target="_blank"
@@ -232,6 +263,34 @@ export default function PublicQuote({ business, quote }: Props) {
                             Descargar PDF
                         </a>
                     </div>
+
+                    {business.payment && (
+                        <div className="space-y-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-6 text-sm dark:border-emerald-900 dark:bg-emerald-950/40">
+                            <h2 className="flex items-center gap-2 font-semibold text-emerald-800 dark:text-emerald-200">
+                                <Landmark className="size-5" />
+                                Datos para el pago
+                            </h2>
+                            {business.payment.bank_account_number && (
+                                <p>
+                                    {business.payment.bank_name} · Cuenta de{' '}
+                                    {business.payment.bank_account_type ===
+                                    'checking'
+                                        ? 'corriente'
+                                        : 'ahorros'}{' '}
+                                    <strong>
+                                        {business.payment.bank_account_number}
+                                    </strong>
+                                </p>
+                            )}
+                            {business.payment.payment_notes && (
+                                <p>{business.payment.payment_notes}</p>
+                            )}
+                            <p className="text-xs text-muted-foreground">
+                                A nombre de {business.name}
+                                {business.document && ` · ${business.document}`}
+                            </p>
+                        </div>
+                    )}
                 </div>
             </div>
 
@@ -241,26 +300,119 @@ export default function PublicQuote({ business, quote }: Props) {
             >
                 {answer && (
                     <DialogContent>
-                        <DialogTitle>{answers[answer].title}</DialogTitle>
-                        <DialogDescription>
-                            {answers[answer].description}
-                        </DialogDescription>
-                        <DialogFooter className="gap-2">
-                            <DialogClose asChild>
-                                <Button variant="secondary">Volver</Button>
-                            </DialogClose>
-                            <Button
-                                variant={
-                                    answer === 'rejected'
-                                        ? 'destructive'
-                                        : 'default'
-                                }
-                                disabled={processing}
-                                onClick={confirm}
-                            >
-                                {answers[answer].button}
-                            </Button>
-                        </DialogFooter>
+                        <form onSubmit={confirm} className="space-y-4">
+                            <DialogTitle>{answers[answer].title}</DialogTitle>
+                            <DialogDescription>
+                                {answers[answer].description}
+                            </DialogDescription>
+
+                            {answer === 'accepted' ? (
+                                <>
+                                    <div className="grid gap-2">
+                                        <Label htmlFor="name">
+                                            Tu nombre completo
+                                        </Label>
+                                        <Input
+                                            id="name"
+                                            value={data.name}
+                                            autoFocus
+                                            onChange={(e) =>
+                                                setData('name', e.target.value)
+                                            }
+                                        />
+                                        <InputError message={errors.name} />
+                                    </div>
+                                    <div className="grid gap-2">
+                                        <Label htmlFor="document">
+                                            Cédula o NIT
+                                        </Label>
+                                        <Input
+                                            id="document"
+                                            value={data.document}
+                                            inputMode="numeric"
+                                            onChange={(e) =>
+                                                setData(
+                                                    'document',
+                                                    e.target.value,
+                                                )
+                                            }
+                                        />
+                                        <InputError message={errors.document} />
+                                    </div>
+                                    <div className="flex items-start gap-3">
+                                        <Checkbox
+                                            id="consent"
+                                            checked={data.consent}
+                                            onCheckedChange={(checked) =>
+                                                setData(
+                                                    'consent',
+                                                    checked === true,
+                                                )
+                                            }
+                                            className="mt-0.5"
+                                        />
+                                        <Label
+                                            htmlFor="consent"
+                                            className="text-sm leading-snug font-normal text-muted-foreground"
+                                        >
+                                            Autorizo el tratamiento de mis datos
+                                            para registrar esta aceptación,
+                                            según la{' '}
+                                            <a
+                                                href={privacy.url()}
+                                                target="_blank"
+                                                rel="noreferrer"
+                                                className="text-primary underline"
+                                            >
+                                                política de privacidad
+                                            </a>
+                                            .
+                                        </Label>
+                                    </div>
+                                    <InputError message={errors.consent} />
+                                    <p className="text-xs text-muted-foreground">
+                                        Guardaremos la fecha, la hora y tu
+                                        dirección IP como constancia.
+                                    </p>
+                                </>
+                            ) : (
+                                <div className="grid gap-2">
+                                    <Label htmlFor="note">
+                                        ¿Qué podríamos mejorar? (opcional)
+                                    </Label>
+                                    <textarea
+                                        id="note"
+                                        rows={3}
+                                        value={data.note}
+                                        onChange={(e) =>
+                                            setData('note', e.target.value)
+                                        }
+                                        placeholder="Ej.: el precio está alto, necesito otra fecha..."
+                                        className="rounded-md border border-input bg-background px-3 py-2 text-sm shadow-xs focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
+                                    />
+                                    <InputError message={errors.note} />
+                                </div>
+                            )}
+
+                            <DialogFooter className="gap-2">
+                                <DialogClose asChild>
+                                    <Button type="button" variant="secondary">
+                                        Volver
+                                    </Button>
+                                </DialogClose>
+                                <Button
+                                    type="submit"
+                                    variant={
+                                        answer === 'rejected'
+                                            ? 'destructive'
+                                            : 'default'
+                                    }
+                                    disabled={processing}
+                                >
+                                    {answers[answer].button}
+                                </Button>
+                            </DialogFooter>
+                        </form>
                     </DialogContent>
                 )}
             </Dialog>

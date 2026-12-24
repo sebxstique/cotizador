@@ -148,8 +148,19 @@
             <p class="muted" style="margin-top: 12px;">No responsable de IVA.</p>
         @endif
 
-        {{-- Un borrador aún no se puede responder --}}
-        @if ($quote->status !== \App\Enums\QuoteStatus::Draft)
+        {{-- Constancia de aceptación (Ley 527 de 1999) --}}
+        @if ($quote->status === \App\Enums\QuoteStatus::Accepted && $quote->response_name)
+            <div class="accept">
+                <strong>Aceptada en línea</strong> por {{ $quote->response_name }}
+                @if ($quote->response_document)
+                    (documento {{ $quote->response_document }})
+                @endif
+                el {{ $quote->responded_at?->format('d/m/Y h:i a') }} desde la IP {{ $quote->response_ip }}.
+            </div>
+        @endif
+
+        {{-- Solo mientras espera respuesta: un borrador aún no se puede responder --}}
+        @if (in_array($quote->currentStatus(), [\App\Enums\QuoteStatus::Sent, \App\Enums\QuoteStatus::Viewed]))
             <div class="accept">
                 <strong>¿Te gusta la propuesta?</strong> Acéptala en línea desde este enlace:<br>
                 <a href="{{ route('quotes.shared', $quote->public_id) }}">{{ route('quotes.shared', $quote->public_id) }}</a>

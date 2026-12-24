@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\QuoteStatus;
+use App\Models\Business;
 use App\Models\Quote;
 use App\Models\User;
 
@@ -68,7 +69,7 @@ test('las visitas del dueño no la marcan como vista', function () {
 test('el cliente puede aceptar una sola vez', function () {
     $quote = sentQuote();
 
-    $this->post("/q/{$quote->public_id}/respond", ['status' => 'accepted'])
+    $this->post("/q/{$quote->public_id}/respond", acceptance())
         ->assertSessionHasNoErrors();
     $this->post("/q/{$quote->public_id}/respond", ['status' => 'rejected'])
         ->assertForbidden();
@@ -117,4 +118,62 @@ test('no se puede editar una cotización ya respondida', function () {
         ->assertInertiaFlash('toast.type', 'error');
 
     expect($quote->items()->first()->description)->toBe('Servicio');
+});
+
+/** @return array<string, mixed> */
+function acceptance(): array
+{
+    return ['status' => 'accepted', 'name' => 'Laura Gómez', 'document' => '1020304050', 'consent' => true];
+}
+
+test('aceptar exige identificación y autorización de datos', function () {
+    $quote = sentQuote();
+
+    $this->post("/q/{$quote->public_id}/respond", ['status' => 'accepted'])
+        ->assertSessionHasErrors(['name', 'document', 'consent']);
+
+    expect($quote->fresh()->status)->toBe(QuoteStatus::Sent);
+});
+
+test('la aceptación guarda la constancia', function () {
+    $quote = sentQuote();
+
+    $this->withServerVariables(['REMOTE_ADDR' => '181.50.10.20'])
+        ->post("/q/{$quote->public_id}/respond", acceptance());
+
+    $quote->refresh();
+    expect($quote->response_name)->toBe('Laura Gómez')
+        ->and($quote->response_document)->toBe('1020304050')
+        ->and($quote->response_ip)->toBe('181.50.10.20')
+        ->and($quote->responded_at)->not->toBeNull();
+});
+
+test('el rechazo puede incluir un motivo sin identificarse', function () {
+    $quote = sentQuote();
+
+    $this->post("/q/{$quote->public_id}/respond", ['status' => 'rejected', 'note' => 'El precio está alto'])
+        ->assertSessionHasNoErrors();
+
+    expect($quote->fresh())
+        ->status->toBe(QuoteStatus::Rejected)
+        ->response_note->toBe('El precio está alto');
+});
+
+test('los datos de pago solo se muestran después de aceptar', function () {
+    $user = User::factory()->create();
+    Business::factory()->for($user)->create(['bank_name' => 'Bancolombia', 'bank_account_number' => '123456789']);
+    $quote = sentQuote($user);
+
+    $this->get("/q/{$quote->public_id}")
+        ->assertInertia(fn ($page) => $page->where('business.payment', null));
+
+    $this->post("/q/{$quote->public_id}/respond", acceptance());
+
+    $this->get("/q/{$quote->public_id}")
+        ->assertInertia(fn ($page) => $page->where('business.payment.bank_account_number', '123456789'));
+});
+
+test('las páginas legales son públicas', function () {
+    $this->get('/privacidad')->assertOk();
+    $this->get('/terminos')->assertOk();
 });

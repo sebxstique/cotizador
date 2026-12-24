@@ -34,6 +34,10 @@ class SharedQuoteController extends Controller
                 'phone' => $business?->phone,
                 'address' => $business?->address,
                 'logo' => $business?->logoDataUri(),
+                // Datos de pago solo cuando el cliente ya aceptó
+                'payment' => $status === QuoteStatus::Accepted && $business?->hasPaymentInfo()
+                    ? $business->only('bank_name', 'bank_account_type', 'bank_account_number', 'payment_notes')
+                    : null,
             ],
             'quote' => [
                 'public_id' => $quote->public_id,
@@ -51,6 +55,7 @@ class SharedQuoteController extends Controller
                 'status' => $status->value,
                 'status_label' => $status->label(),
                 'can_respond' => $this->canRespond($quote),
+                'evidence' => $quote->responseEvidence(),
             ],
         ]);
     }
@@ -64,11 +69,23 @@ class SharedQuoteController extends Controller
     {
         abort_unless($this->canRespond($quote), 403);
 
+        // Aceptar exige identificarse y autorizar el tratamiento de datos
         $data = $request->validate([
             'status' => ['required', Rule::enum(QuoteStatus::class)->only([QuoteStatus::Accepted, QuoteStatus::Rejected])],
+            'name' => ['required_if:status,accepted', 'nullable', 'string', 'max:255'],
+            'document' => ['required_if:status,accepted', 'nullable', 'regex:/^[A-Za-z0-9.\- ]{5,30}$/'],
+            'consent' => ['accepted_if:status,accepted'],
+            'note' => ['nullable', 'string', 'max:500'],
+        ], [
+            'consent.accepted_if' => 'Debes autorizar el tratamiento de tus datos para aceptar.',
         ]);
 
-        $quote->changeStatus(QuoteStatus::from($data['status']));
+        $quote->recordResponse(
+            QuoteStatus::from($data['status']),
+            $data,
+            $request->ip(),
+            $request->userAgent(),
+        );
 
         return back();
     }
