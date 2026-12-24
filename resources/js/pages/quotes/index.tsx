@@ -7,7 +7,7 @@ import { Label } from '@/components/ui/label';
 
 type Props = {
     clients: { id: number; name: string }[];
-    quotes: { id: number; client: string; total: number }[];
+    quotes: { id: number; client: string; total: number; whatsapp: string; }[];
 };
 
 const emptyItem = { description: '', quantity: '1', unit_price: '', tax_rate: '0' };
@@ -128,6 +128,7 @@ export default function Index({ clients, quotes }: Props) {
                                 <td>{money.format(q.total)}</td>
                                 <td>
                                     <a href={`/quotes/${q.id}/pdf`} className="underline">Descargar</a>
+                                    <a href={q.whatsapp} target="_blank" rel="noreferrer" className="ml-4 underline">WhatsApp</a>
                                 </td>
                             </tr>
                         ))}

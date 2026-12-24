@@ -17,4 +17,9 @@ class Quote extends Model
     {
         return $this->hasMany(QuoteItem::class);
     }
+    
+    public function user()
+    {
+        return $this->belongsTo(User::class);
+    }
 }

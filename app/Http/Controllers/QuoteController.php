@@ -2,12 +2,13 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\Rule;
-use Inertia\Inertia;
 use App\Models\Quote;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\URL;
+use Illuminate\Validation\Rule;
+use Inertia\Inertia;
 
 class QuoteController extends Controller
 {
@@ -20,6 +21,7 @@ class QuoteController extends Controller
                 'total' => $quote->items->sum(
                     fn ($item) => round($item->quantity * $item->unit_price * (1 + $item->tax_rate / 100), 2)
                 ),
+                'whatsapp' => $this->whatsappUrl($quote),
             ]);
 
         return Inertia::render('quotes/index', [
@@ -51,14 +53,39 @@ class QuoteController extends Controller
 
     public function pdf(Request $request, Quote $quote)
     {
-        // Solo el dueño puede descargarla
         abort_unless($quote->user_id === $request->user()->id, 403);
 
-        $quote->load('client', 'items');
+        return $this->makePdf($quote)->download("cotizacion-{$quote->id}.pdf");
+    }
+
+    // Acceso público con enlace firmado
+    public function shared(Quote $quote)
+    {
+        return $this->makePdf($quote)->stream("cotizacion-{$quote->id}.pdf");
+    }
+
+    private function makePdf(Quote $quote)
+    {
+        $quote->load('client', 'items', 'user');
 
         return Pdf::loadView('pdf.quote', [
             'quote' => $quote,
-            'business' => $request->user()->name,
-        ])->download("cotizacion-{$quote->id}.pdf");
+            'business' => $quote->user->name,
+        ]);
+    }
+
+    private function whatsappUrl(Quote $quote): string
+    {
+        $phone = preg_replace('/\D/', '', $quote->client->phone ?? '');
+
+        // Celular colombiano sin indicativo
+        if (strlen($phone) === 10) {
+            $phone = '57'.$phone;
+        }
+
+        $link = URL::temporarySignedRoute('quotes.shared', now()->addDays(30), ['quote' => $quote->id]);
+        $text = "Hola {$quote->client->name}, te comparto la cotización: {$link}";
+
+        return "https://wa.me/{$phone}?text=".rawurlencode($text);
     }
 }
