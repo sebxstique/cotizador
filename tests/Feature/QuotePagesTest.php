@@ -80,7 +80,7 @@ test('el detalle muestra totales y es privado', function () {
     $this->actingAs($user)->get("/quotes/{$quote->id}")
         ->assertInertia(fn ($page) => $page
             ->component('quotes/show')
-            ->where('quote.subtotal', fn ($subtotal) => $subtotal == 20000)
+            ->where('quote.breakdown.subtotal', fn ($subtotal) => $subtotal == 20000)
             ->where('quote.total', fn ($total) => $total == 23800)
             ->where('quote.public_url', route('quotes.shared', $quote->public_id)));
 

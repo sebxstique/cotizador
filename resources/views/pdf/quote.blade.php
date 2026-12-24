@@ -86,7 +86,7 @@
                 <th style="width: 42%;">DESCRIPCIÓN</th>
                 <th class="num">CANT.</th>
                 <th class="num">PRECIO</th>
-                <th class="num">IVA</th>
+                <th class="num">IMPUESTO</th>
                 <th class="num">SUBTOTAL</th>
             </tr>
             @foreach ($quote->items as $item)
@@ -94,26 +94,59 @@
                     <td>{{ $item->description }}</td>
                     <td class="num">{{ $item->quantity + 0 }}</td>
                     <td class="num">{{ $money($item->unit_price) }}</td>
-                    <td class="num">{{ $item->tax_rate + 0 }}%</td>
+                    <td class="num">{{ $item->tax_rate > 0 ? ($item->tax_rate + 0).'%' : $item->tax_type->label() }}</td>
                     <td class="num">{{ $money($item->lineTotal()) }}</td>
                 </tr>
             @endforeach
         </table>
 
+        @php
+            $breakdown = $quote->breakdown();
+            $withholdings = array_filter([
+                'Retención en la fuente' => $breakdown['withholding_income'],
+                'ReteIVA' => $breakdown['withholding_vat'],
+                'ReteICA' => $breakdown['withholding_ica'],
+            ]);
+        @endphp
+
         <table class="totals">
             <tr>
                 <td class="muted">Subtotal</td>
-                <td class="num">{{ $money($quote->subtotal()) }}</td>
+                <td class="num">{{ $money($breakdown['subtotal']) }}</td>
             </tr>
-            <tr>
-                <td class="muted">Impuestos</td>
-                <td class="num">{{ $money($quote->total() - $quote->subtotal()) }}</td>
-            </tr>
+            @if ($breakdown['vat'] > 0)
+                <tr>
+                    <td class="muted">IVA</td>
+                    <td class="num">{{ $money($breakdown['vat']) }}</td>
+                </tr>
+            @endif
+            @if ($breakdown['consumption'] > 0)
+                <tr>
+                    <td class="muted">Impuesto al consumo</td>
+                    <td class="num">{{ $money($breakdown['consumption']) }}</td>
+                </tr>
+            @endif
             <tr class="grand">
                 <td>Total</td>
-                <td class="num">{{ $money($quote->total()) }}</td>
+                <td class="num">{{ $money($breakdown['total']) }}</td>
             </tr>
+            @foreach ($withholdings as $label => $value)
+                <tr>
+                    <td class="muted">{{ $label }}</td>
+                    <td class="num">− {{ $money($value) }}</td>
+                </tr>
+            @endforeach
+            @if ($withholdings)
+                <tr>
+                    <td><strong>Neto a pagar</strong></td>
+                    <td class="num"><strong>{{ $money($breakdown['net']) }}</strong></td>
+                </tr>
+            @endif
         </table>
+
+        @if ($business && ! $business->tax_regime->chargesVat())
+            <p class="muted" style="margin-top: 12px;">No responsable de IVA.</p>
+        @endif
 
         {{-- Un borrador aún no se puede responder --}}
         @if ($quote->status !== \App\Enums\QuoteStatus::Draft)

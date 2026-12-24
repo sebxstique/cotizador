@@ -1,5 +1,6 @@
 import { Head, router } from '@inertiajs/react';
 import { useState } from 'react';
+import { QuoteBreakdown } from '@/components/quote-breakdown';
 import { QuoteStatusBadge } from '@/components/quote-status-badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -10,6 +11,7 @@ import {
     DialogFooter,
     DialogTitle,
 } from '@/components/ui/dialog';
+import type { Breakdown } from '@/lib/quote';
 import quoteRoutes from '@/routes/quotes';
 
 type Props = {
@@ -32,9 +34,11 @@ type Props = {
             quantity: string;
             unit_price: string;
             tax_rate: string;
+            tax_label: string;
             line_total: number;
         }[];
         total: number;
+        breakdown: Breakdown;
         status: string;
         status_label: string;
         can_respond: boolean;
@@ -171,7 +175,9 @@ export default function PublicQuote({ business, quote }: Props) {
                                                 )}
                                             </td>
                                             <td className="py-3 text-right">
-                                                {Number(item.tax_rate)}%
+                                                {item.tax_label}
+                                                {Number(item.tax_rate) > 0 &&
+                                                    ` ${Number(item.tax_rate)}%`}
                                             </td>
                                             <td className="py-3 text-right">
                                                 {money.format(item.line_total)}
@@ -182,9 +188,10 @@ export default function PublicQuote({ business, quote }: Props) {
                             </table>
                         </div>
 
-                        <p className="pt-6 text-right text-xl font-bold">
-                            Total: {money.format(quote.total)}
-                        </p>
+                        <QuoteBreakdown
+                            breakdown={quote.breakdown}
+                            className="mt-6 ml-auto max-w-xs"
+                        />
                     </div>
 
                     <div className="flex flex-col items-center gap-4 rounded-2xl border bg-card p-6 text-center shadow-sm">

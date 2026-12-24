@@ -43,9 +43,11 @@ class SharedQuoteController extends Controller
                 'valid_until' => $quote->valid_until,
                 'items' => $quote->items->map(fn (QuoteItem $item) => [
                     ...$item->only('description', 'quantity', 'unit_price', 'tax_rate'),
+                    'tax_label' => $item->tax_type->label(),
                     'line_total' => $item->lineTotal(),
                 ]),
                 'total' => $quote->total(),
+                'breakdown' => $quote->breakdown(),
                 'status' => $status->value,
                 'status_label' => $status->label(),
                 'can_respond' => $this->canRespond($quote),

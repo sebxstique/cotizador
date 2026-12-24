@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
+import { QuoteBreakdown } from '@/components/quote-breakdown';
 import { QuoteStatusBadge } from '@/components/quote-status-badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -24,6 +25,7 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { WhatsAppIcon } from '@/components/whatsapp-icon';
+import type { Breakdown } from '@/lib/quote';
 import { cn } from '@/lib/utils';
 import clientRoutes from '@/routes/clients';
 import quoteRoutes from '@/routes/quotes';
@@ -43,14 +45,15 @@ type Props = {
         is_final: boolean;
         can_mark: boolean;
         public_url: string;
-        subtotal: number;
         total: number;
+        breakdown: Breakdown;
         items: {
             id: number;
             description: string;
             quantity: string;
             unit_price: string;
             tax_rate: string;
+            tax_label: string;
             line_total: number;
         }[];
     };
@@ -213,7 +216,9 @@ export default function ShowQuote({ quote }: Props) {
                                                 )}
                                             </td>
                                             <td className="py-3 text-right">
-                                                {Number(item.tax_rate)}%
+                                                {item.tax_label}
+                                                {Number(item.tax_rate) > 0 &&
+                                                    ` ${Number(item.tax_rate)}%`}
                                             </td>
                                             <td className="py-3 text-right font-medium">
                                                 {money.format(item.line_total)}
@@ -224,28 +229,10 @@ export default function ShowQuote({ quote }: Props) {
                             </table>
                         </div>
 
-                        <dl className="mt-4 ml-auto max-w-xs space-y-2 text-sm">
-                            <div className="flex justify-between">
-                                <dt className="text-muted-foreground">
-                                    Subtotal
-                                </dt>
-                                <dd>{money.format(quote.subtotal)}</dd>
-                            </div>
-                            <div className="flex justify-between">
-                                <dt className="text-muted-foreground">
-                                    Impuestos
-                                </dt>
-                                <dd>
-                                    {money.format(quote.total - quote.subtotal)}
-                                </dd>
-                            </div>
-                            <div className="flex items-baseline justify-between rounded-xl bg-secondary px-3 py-2 text-secondary-foreground">
-                                <dt className="font-semibold">Total</dt>
-                                <dd className="text-xl font-extrabold">
-                                    {money.format(quote.total)}
-                                </dd>
-                            </div>
-                        </dl>
+                        <QuoteBreakdown
+                            breakdown={quote.breakdown}
+                            className="mt-4 ml-auto max-w-xs"
+                        />
 
                         {quote.valid_until && (
                             <p className="mt-4 text-sm text-muted-foreground">

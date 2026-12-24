@@ -1,12 +1,22 @@
 import { Head, Link, useForm } from '@inertiajs/react';
-import { AlertTriangle, Plus, Trash2, UserPlus } from 'lucide-react';
+import {
+    AlertTriangle,
+    ChevronDown,
+    Info,
+    Plus,
+    Trash2,
+    UserPlus,
+} from 'lucide-react';
+import { useState } from 'react';
 import type { FormEvent } from 'react';
 import InputError from '@/components/input-error';
 import { PageHeader } from '@/components/page-header';
+import { QuoteBreakdown } from '@/components/quote-breakdown';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { lineTotal, quoteSubtotal, quoteTotal } from '@/lib/quote';
+import { lineTotal, quoteBreakdown, taxOptions } from '@/lib/quote';
+import { cn } from '@/lib/utils';
 import clientRoutes from '@/routes/clients';
 import quoteRoutes from '@/routes/quotes';
 
@@ -14,8 +24,11 @@ type Item = {
     description: string;
     quantity: string;
     unit_price: string;
+    tax_type: string;
     tax_rate: string;
 };
+
+type Preset = { label: string; rate: number; base_uvt?: number };
 
 type Props = {
     quote: {
@@ -25,18 +38,19 @@ type Props = {
         client_id: number;
         valid_until: string | null;
         items: Record<keyof Item, string | number>[];
+        withholding_income_rate: string;
+        withholding_vat_rate: string;
+        withholding_ica_rate: string;
     } | null;
     clients: { id: number; name: string; phone: string | null }[];
     selectedClient: number | null;
+    chargesVat: boolean;
+    withholdingPresets: { income: Preset[]; vat: Preset[] };
+    uvt: { year: number; value: number };
 };
 
-// IVA general en Colombia
-const emptyItem: Item = {
-    description: '',
-    quantity: '1',
-    unit_price: '',
-    tax_rate: '19',
-};
+const selectClass =
+    'h-9 rounded-md border border-input bg-background px-2 text-sm shadow-xs focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none disabled:opacity-60';
 
 const money = new Intl.NumberFormat('es-CO', {
     style: 'currency',
@@ -56,35 +70,77 @@ const daysFromToday = (days: number) => {
     ].join('-');
 };
 
-export default function QuoteForm({ quote, clients, selectedClient }: Props) {
-    const { data, setData, post, put, processing, errors } = useForm({
-        client_id: String(quote?.client_id ?? selectedClient ?? ''),
-        valid_until: quote?.valid_until ?? daysFromToday(15),
-        // Los decimales llegan como texto, ej. "2.00"
-        items: quote
-            ? quote.items.map((item) => ({
-                  description: String(item.description),
-                  quantity: String(Number(item.quantity)),
-                  unit_price: String(Number(item.unit_price)),
-                  tax_rate: String(Number(item.tax_rate)),
-              }))
-            : [{ ...emptyItem }],
-    });
+// Los decimales llegan como texto, ej. "19.00"
+const clean = (value: string | number) => String(Number(value));
+
+export default function QuoteForm({
+    quote,
+    clients,
+    selectedClient,
+    chargesVat,
+    withholdingPresets,
+    uvt,
+}: Props) {
+    // Un no responsable de IVA no cobra impuestos
+    const emptyItem: Item = {
+        description: '',
+        quantity: '1',
+        unit_price: '',
+        tax_type: chargesVat ? 'iva' : 'none',
+        tax_rate: chargesVat ? '19' : '0',
+    };
+
+    const hasWithholdings =
+        !!quote &&
+        Number(quote.withholding_income_rate) +
+            Number(quote.withholding_vat_rate) +
+            Number(quote.withholding_ica_rate) >
+            0;
+    const [showWithholdings, setShowWithholdings] = useState(hasWithholdings);
+
+    const { data, setData, transform, post, put, processing, errors } = useForm(
+        {
+            client_id: String(quote?.client_id ?? selectedClient ?? ''),
+            valid_until: quote?.valid_until ?? daysFromToday(15),
+            items: quote
+                ? quote.items.map((item) => ({
+                      description: String(item.description),
+                      quantity: clean(item.quantity),
+                      unit_price: clean(item.unit_price),
+                      tax_type: String(item.tax_type),
+                      tax_rate: clean(item.tax_rate),
+                  }))
+                : [{ ...emptyItem }],
+            withholding_income_rate: clean(quote?.withholding_income_rate ?? 0),
+            withholding_vat_rate: clean(quote?.withholding_vat_rate ?? 0),
+            // La ReteICA se escribe en por mil, como la publican los municipios
+            withholding_ica_per_mil: clean(
+                Number(quote?.withholding_ica_rate ?? 0) * 10,
+            ),
+        },
+    );
     const allErrors = errors as Record<string, string>;
 
-    const subtotal = quoteSubtotal(data.items);
-    const total = quoteTotal(data.items);
+    const breakdown = quoteBreakdown(data.items, {
+        income: data.withholding_income_rate || 0,
+        vat: data.withholding_vat_rate || 0,
+        ica: Number(data.withholding_ica_per_mil || 0) / 10,
+    });
 
-    const setItem = (index: number, key: keyof Item, value: string) =>
+    const setItem = (index: number, changes: Partial<Item>) =>
         setData(
             'items',
             data.items.map((item, i) =>
-                i === index ? { ...item, [key]: value } : item,
+                i === index ? { ...item, ...changes } : item,
             ),
         );
 
     const submit = (e: FormEvent) => {
         e.preventDefault();
+        transform(({ withholding_ica_per_mil, ...rest }) => ({
+            ...rest,
+            withholding_ica_rate: Number(withholding_ica_per_mil || 0) / 10,
+        }));
 
         if (quote) {
             put(quoteRoutes.update.url(quote.id));
@@ -161,7 +217,7 @@ export default function QuoteForm({ quote, clients, selectedClient }: Props) {
                                         onChange={(e) =>
                                             setData('client_id', e.target.value)
                                         }
-                                        className="h-10 rounded-md border border-input bg-background px-3 text-sm shadow-xs focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
+                                        className={cn(selectClass, 'h-10 px-3')}
                                     >
                                         <option value="">
                                             Elige un cliente...
@@ -221,107 +277,169 @@ export default function QuoteForm({ quote, clients, selectedClient }: Props) {
                         </section>
 
                         <section className="space-y-4 rounded-2xl border bg-card p-6 shadow-sm">
-                            <h2 className="text-lg font-semibold">Ítems</h2>
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <h2 className="text-lg font-semibold">Ítems</h2>
+                                {!chargesVat && (
+                                    <span className="flex items-center gap-1.5 rounded-full bg-secondary px-3 py-1 text-xs font-medium text-secondary-foreground">
+                                        <Info className="size-3.5" />
+                                        No responsable de IVA: sin impuestos
+                                    </span>
+                                )}
+                            </div>
                             <InputError message={errors.items} />
 
-                            <div className="hidden grid-cols-[1fr_5rem_8rem_5rem_7rem_2.5rem] gap-2 text-xs font-medium text-muted-foreground md:grid">
+                            <div className="hidden grid-cols-[1fr_4.5rem_7.5rem_9rem_7rem_2.5rem] gap-2 text-xs font-medium text-muted-foreground md:grid">
                                 <span>Descripción</span>
                                 <span>Cantidad</span>
                                 <span>Precio unitario</span>
-                                <span>IVA %</span>
+                                <span>Impuesto</span>
                                 <span className="text-right">Subtotal</span>
                                 <span />
                             </div>
 
                             <ul className="space-y-3">
-                                {data.items.map((item, index) => (
-                                    <li
-                                        key={index}
-                                        className="grid grid-cols-2 gap-2 rounded-xl border p-3 md:grid-cols-[1fr_5rem_8rem_5rem_7rem_2.5rem] md:items-start md:border-0 md:p-0"
-                                    >
-                                        <div className="col-span-2 grid gap-1 md:col-span-1">
-                                            <Input
-                                                aria-label="Descripción"
-                                                placeholder="Producto o servicio"
-                                                value={item.description}
-                                                onChange={(e) =>
-                                                    setItem(
-                                                        index,
-                                                        'description',
-                                                        e.target.value,
-                                                    )
-                                                }
-                                            />
-                                            <InputError
-                                                message={
-                                                    allErrors[
-                                                        `items.${index}.description`
-                                                    ]
-                                                }
-                                            />
-                                        </div>
-                                        {(
-                                            [
-                                                ['quantity', 'Cantidad'],
-                                                [
-                                                    'unit_price',
-                                                    'Precio unitario',
-                                                ],
-                                                ['tax_rate', 'IVA %'],
-                                            ] as const
-                                        ).map(([key, label]) => (
-                                            <div
-                                                key={key}
-                                                className="grid gap-1"
-                                            >
+                                {data.items.map((item, index) => {
+                                    const taxValue = `${item.tax_type}:${Number(item.tax_rate)}`;
+                                    // Tarifas antiguas que no están en la lista
+                                    const options = taxOptions.some(
+                                        (o) => o.value === taxValue,
+                                    )
+                                        ? taxOptions
+                                        : [
+                                              ...taxOptions,
+                                              {
+                                                  value: taxValue,
+                                                  label: `IVA ${Number(item.tax_rate)}%`,
+                                              },
+                                          ];
+
+                                    return (
+                                        <li
+                                            key={index}
+                                            className="grid grid-cols-2 gap-2 rounded-xl border p-3 md:grid-cols-[1fr_4.5rem_7.5rem_9rem_7rem_2.5rem] md:items-start md:border-0 md:p-0"
+                                        >
+                                            <div className="col-span-2 grid gap-1 md:col-span-1">
                                                 <Input
-                                                    type="number"
-                                                    step="any"
-                                                    min="0"
-                                                    inputMode="decimal"
-                                                    aria-label={label}
-                                                    placeholder={label}
-                                                    value={item[key]}
+                                                    aria-label="Descripción"
+                                                    placeholder="Producto o servicio"
+                                                    value={item.description}
                                                     onChange={(e) =>
-                                                        setItem(
-                                                            index,
-                                                            key,
-                                                            e.target.value,
-                                                        )
+                                                        setItem(index, {
+                                                            description:
+                                                                e.target.value,
+                                                        })
                                                     }
                                                 />
                                                 <InputError
                                                     message={
                                                         allErrors[
-                                                            `items.${index}.${key}`
+                                                            `items.${index}.description`
                                                         ]
                                                     }
                                                 />
                                             </div>
-                                        ))}
-                                        <p className="flex h-9 items-center justify-end font-semibold">
-                                            {money.format(lineTotal(item))}
-                                        </p>
-                                        <Button
-                                            type="button"
-                                            variant="ghost"
-                                            size="icon"
-                                            className="justify-self-end text-muted-foreground hover:text-destructive"
-                                            disabled={data.items.length === 1}
-                                            aria-label="Quitar ítem"
-                                            onClick={() =>
-                                                setData(
-                                                    'items',
-                                                    data.items.filter(
-                                                        (_, i) => i !== index,
-                                                    ),
-                                                )
-                                            }
-                                        >
-                                            <Trash2 />
-                                        </Button>
-                                    </li>
-                                ))}
+                                            {(
+                                                [
+                                                    ['quantity', 'Cantidad'],
+                                                    [
+                                                        'unit_price',
+                                                        'Precio unitario',
+                                                    ],
+                                                ] as const
+                                            ).map(([key, label]) => (
+                                                <div
+                                                    key={key}
+                                                    className="grid gap-1"
+                                                >
+                                                    <Input
+                                                        type="number"
+                                                        step="any"
+                                                        min="0"
+                                                        inputMode="decimal"
+                                                        aria-label={label}
+                                                        placeholder={label}
+                                                        value={item[key]}
+                                                        onChange={(e) =>
+                                                            setItem(index, {
+                                                                [key]: e.target
+                                                                    .value,
+                                                            })
+                                                        }
+                                                    />
+                                                    <InputError
+                                                        message={
+                                                            allErrors[
+                                                                `items.${index}.${key}`
+                                                            ]
+                                                        }
+                                                    />
+                                                </div>
+                                            ))}
+                                            <select
+                                                aria-label="Impuesto"
+                                                value={
+                                                    chargesVat
+                                                        ? taxValue
+                                                        : 'none:0'
+                                                }
+                                                disabled={!chargesVat}
+                                                onChange={(e) => {
+                                                    const [type, rate] =
+                                                        e.target.value.split(
+                                                            ':',
+                                                        );
+                                                    setItem(index, {
+                                                        tax_type: type,
+                                                        tax_rate: rate,
+                                                    });
+                                                }}
+                                                className={cn(
+                                                    selectClass,
+                                                    'col-span-2 md:col-span-1',
+                                                )}
+                                            >
+                                                {chargesVat ? (
+                                                    options.map((o) => (
+                                                        <option
+                                                            key={o.value}
+                                                            value={o.value}
+                                                        >
+                                                            {o.label}
+                                                        </option>
+                                                    ))
+                                                ) : (
+                                                    <option value="none:0">
+                                                        Sin impuesto
+                                                    </option>
+                                                )}
+                                            </select>
+                                            <p className="flex h-9 items-center justify-end font-semibold">
+                                                {money.format(lineTotal(item))}
+                                            </p>
+                                            <Button
+                                                type="button"
+                                                variant="ghost"
+                                                size="icon"
+                                                className="justify-self-end text-muted-foreground hover:text-destructive"
+                                                disabled={
+                                                    data.items.length === 1
+                                                }
+                                                aria-label="Quitar ítem"
+                                                onClick={() =>
+                                                    setData(
+                                                        'items',
+                                                        data.items.filter(
+                                                            (_, i) =>
+                                                                i !== index,
+                                                        ),
+                                                    )
+                                                }
+                                            >
+                                                <Trash2 />
+                                            </Button>
+                                        </li>
+                                    );
+                                })}
                             </ul>
 
                             <Button
@@ -339,30 +457,104 @@ export default function QuoteForm({ quote, clients, selectedClient }: Props) {
                                 Agregar ítem
                             </Button>
                         </section>
+
+                        <section className="rounded-2xl border bg-card shadow-sm">
+                            <button
+                                type="button"
+                                onClick={() =>
+                                    setShowWithholdings(!showWithholdings)
+                                }
+                                aria-expanded={showWithholdings}
+                                className="flex w-full items-center justify-between gap-4 p-6 text-left"
+                            >
+                                <span>
+                                    <span className="block text-lg font-semibold">
+                                        Retenciones
+                                    </span>
+                                    <span className="text-sm text-muted-foreground">
+                                        Solo si tu cliente es agente de
+                                        retención (empresas, entidades).
+                                    </span>
+                                </span>
+                                <ChevronDown
+                                    className={cn(
+                                        'size-5 shrink-0 text-muted-foreground transition',
+                                        showWithholdings && 'rotate-180',
+                                    )}
+                                />
+                            </button>
+
+                            {showWithholdings && (
+                                <div className="space-y-5 border-t p-6">
+                                    <WithholdingField
+                                        id="withholding_income_rate"
+                                        label="Retención en la fuente (%)"
+                                        hint="Se calcula sobre el subtotal antes de impuestos."
+                                        value={data.withholding_income_rate}
+                                        onChange={(value) =>
+                                            setData(
+                                                'withholding_income_rate',
+                                                value,
+                                            )
+                                        }
+                                        presets={withholdingPresets.income.map(
+                                            (p) => ({
+                                                label: `${p.label} ${p.rate}%`,
+                                                value: String(p.rate),
+                                                title: p.base_uvt
+                                                    ? `Aplica desde ${p.base_uvt} UVT (${money.format(p.base_uvt * uvt.value)})`
+                                                    : undefined,
+                                            }),
+                                        )}
+                                        error={errors.withholding_income_rate}
+                                    />
+                                    <WithholdingField
+                                        id="withholding_vat_rate"
+                                        label="ReteIVA (% del IVA)"
+                                        hint="Se calcula sobre el valor del IVA."
+                                        value={data.withholding_vat_rate}
+                                        onChange={(value) =>
+                                            setData(
+                                                'withholding_vat_rate',
+                                                value,
+                                            )
+                                        }
+                                        presets={withholdingPresets.vat.map(
+                                            (p) => ({
+                                                label: `${p.rate}%`,
+                                                value: String(p.rate),
+                                            }),
+                                        )}
+                                        error={errors.withholding_vat_rate}
+                                    />
+                                    <WithholdingField
+                                        id="withholding_ica_per_mil"
+                                        label="ReteICA (por mil)"
+                                        hint="La tarifa depende del municipio y la actividad. Ej.: 9,66 por mil."
+                                        value={data.withholding_ica_per_mil}
+                                        onChange={(value) =>
+                                            setData(
+                                                'withholding_ica_per_mil',
+                                                value,
+                                            )
+                                        }
+                                        error={allErrors.withholding_ica_rate}
+                                    />
+                                    <p className="flex gap-2 rounded-xl bg-muted/60 p-3 text-xs text-muted-foreground">
+                                        <Info className="size-4 shrink-0" />
+                                        Valores de referencia con la UVT{' '}
+                                        {uvt.year} ({money.format(uvt.value)}).
+                                        Las tarifas y bases cambian con la ley;
+                                        verifica con tu contador.
+                                    </p>
+                                </div>
+                            )}
+                        </section>
                     </div>
 
                     <aside className="space-y-4 rounded-2xl border bg-card p-6 shadow-sm lg:sticky lg:top-6">
                         <h2 className="text-lg font-semibold">Resumen</h2>
-                        <dl className="space-y-2 text-sm">
-                            <div className="flex justify-between">
-                                <dt className="text-muted-foreground">
-                                    Subtotal
-                                </dt>
-                                <dd>{money.format(subtotal)}</dd>
-                            </div>
-                            <div className="flex justify-between">
-                                <dt className="text-muted-foreground">
-                                    Impuestos
-                                </dt>
-                                <dd>{money.format(total - subtotal)}</dd>
-                            </div>
-                            <div className="flex items-baseline justify-between border-t pt-3">
-                                <dt className="font-semibold">Total</dt>
-                                <dd className="text-2xl font-extrabold tracking-tight">
-                                    {money.format(total)}
-                                </dd>
-                            </div>
-                        </dl>
+                        <QuoteBreakdown breakdown={breakdown} />
                         <Button
                             type="submit"
                             size="lg"
@@ -389,6 +581,66 @@ export default function QuoteForm({ quote, clients, selectedClient }: Props) {
                 </div>
             </form>
         </>
+    );
+}
+
+function WithholdingField({
+    id,
+    label,
+    hint,
+    value,
+    onChange,
+    presets = [],
+    error,
+}: {
+    id: string;
+    label: string;
+    hint: string;
+    value: string;
+    onChange: (value: string) => void;
+    presets?: { label: string; value: string; title?: string }[];
+    error?: string;
+}) {
+    return (
+        <div className="grid gap-2">
+            <Label htmlFor={id}>{label}</Label>
+            <div className="flex flex-wrap items-center gap-2">
+                <Input
+                    id={id}
+                    type="number"
+                    step="any"
+                    min="0"
+                    inputMode="decimal"
+                    value={value}
+                    onChange={(e) => onChange(e.target.value)}
+                    className="w-28"
+                />
+                {presets.map((preset) => (
+                    <Button
+                        key={preset.label}
+                        type="button"
+                        variant={value === preset.value ? 'default' : 'outline'}
+                        size="sm"
+                        title={preset.title}
+                        onClick={() => onChange(preset.value)}
+                    >
+                        {preset.label}
+                    </Button>
+                ))}
+                {value !== '0' && value !== '' && (
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => onChange('0')}
+                    >
+                        Quitar
+                    </Button>
+                )}
+            </div>
+            <p className="text-xs text-muted-foreground">{hint}</p>
+            <InputError message={error} />
+        </div>
     );
 }
 

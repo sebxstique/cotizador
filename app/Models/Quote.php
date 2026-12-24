@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\QuoteStatus;
+use App\Enums\TaxType;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Barryvdh\DomPDF\PDF as DomPdf;
 use Illuminate\Database\Eloquent\Attributes\Scope;
@@ -22,11 +23,17 @@ use Illuminate\Support\Str;
  * @property string $public_id
  * @property QuoteStatus $status
  * @property string|null $valid_until
+ * @property float $withholding_income_rate
+ * @property float $withholding_vat_rate
+ * @property float $withholding_ica_rate
  */
 class Quote extends Model
 {
     // status no es asignable: solo cambia con los métodos de abajo
-    protected $fillable = ['client_id', 'valid_until'];
+    protected $fillable = [
+        'client_id', 'valid_until',
+        'withholding_income_rate', 'withholding_vat_rate', 'withholding_ica_rate',
+    ];
 
     protected static function booted(): void
     {
@@ -76,7 +83,38 @@ class Quote extends Model
     /** Suma antes de impuestos */
     public function subtotal(): float
     {
-        return round($this->items->sum(fn (QuoteItem $item) => round($item->quantity * $item->unit_price, 2)), 2);
+        return round($this->items->sum(fn (QuoteItem $item) => $item->base()), 2);
+    }
+
+    /**
+     * Desglose completo: impuestos por tipo, retenciones y neto a pagar
+     *
+     * @return array{subtotal: float, vat: float, consumption: float, total: float, withholding_income: float, withholding_vat: float, withholding_ica: float, net: float}
+     */
+    public function breakdown(): array
+    {
+        $subtotal = $this->subtotal();
+        $taxOf = fn (TaxType $type) => round($this->items
+            ->filter(fn (QuoteItem $item) => $item->tax_type === $type)
+            ->sum(fn (QuoteItem $item) => $item->tax()), 2);
+        $vat = $taxOf(TaxType::Vat);
+        $total = $this->total();
+
+        // Retefuente y ReteICA sobre la base; ReteIVA sobre el IVA
+        $income = round($subtotal * $this->withholding_income_rate / 100, 2);
+        $vatWithheld = round($vat * $this->withholding_vat_rate / 100, 2);
+        $ica = round($subtotal * $this->withholding_ica_rate / 100, 2);
+
+        return [
+            'subtotal' => $subtotal,
+            'vat' => $vat,
+            'consumption' => $taxOf(TaxType::Consumption),
+            'total' => $total,
+            'withholding_income' => $income,
+            'withholding_vat' => $vatWithheld,
+            'withholding_ica' => $ica,
+            'net' => round($total - $income - $vatWithheld - $ica, 2),
+        ];
     }
 
     /**

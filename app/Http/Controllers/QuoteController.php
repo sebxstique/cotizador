@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Enums\QuoteStatus;
+use App\Enums\TaxType;
 use App\Models\Client;
 use App\Models\Quote;
 use App\Models\QuoteItem;
@@ -60,6 +61,7 @@ class QuoteController extends Controller
             'clients' => $clients,
             // Cliente elegido al volver de crearlo
             'selectedClient' => $clients->firstWhere('id', $request->integer('client'))?->id,
+            ...$this->taxContext($request),
         ]);
     }
 
@@ -96,9 +98,10 @@ class QuoteController extends Controller
                 'valid_until' => $quote->valid_until,
                 'items' => $quote->items->map(fn (QuoteItem $item) => [
                     ...$item->only('id', 'description', 'quantity', 'unit_price', 'tax_rate'),
+                    'tax_label' => $item->tax_type->label(),
                     'line_total' => $item->lineTotal(),
                 ]),
-                'subtotal' => $quote->subtotal(),
+                'breakdown' => $quote->breakdown(),
                 'public_url' => route('quotes.shared', $quote->public_id),
                 'can_mark' => in_array($status, [QuoteStatus::Sent, QuoteStatus::Viewed, QuoteStatus::Expired]),
             ],
@@ -124,10 +127,12 @@ class QuoteController extends Controller
                 'status' => $quote->status->value,
                 'client_id' => $quote->client_id,
                 'valid_until' => $quote->valid_until,
-                'items' => $quote->items->map->only('description', 'quantity', 'unit_price', 'tax_rate'),
+                'items' => $quote->items->map->only('description', 'quantity', 'unit_price', 'tax_type', 'tax_rate'),
+                ...$quote->only('withholding_income_rate', 'withholding_vat_rate', 'withholding_ica_rate'),
             ],
             'clients' => $this->clients($request),
             'selectedClient' => null,
+            ...$this->taxContext($request),
         ]);
     }
 
@@ -243,17 +248,59 @@ class QuoteController extends Controller
         return $request->user()->clients()->orderBy('name')->get(['id', 'name', 'phone']);
     }
 
+    /**
+     * Régimen del negocio y valores de referencia para el formulario
+     *
+     * @return array<string, mixed>
+     */
+    private function taxContext(Request $request): array
+    {
+        return [
+            'chargesVat' => $this->chargesVat($request),
+            'withholdingPresets' => config('colombia.withholding'),
+            'uvt' => config('colombia.uvt'),
+        ];
+    }
+
+    // Sin negocio configurado se asume responsable de IVA
+    private function chargesVat(Request $request): bool
+    {
+        return $request->user()->business?->tax_regime->chargesVat() ?? true;
+    }
+
     /** @return array<string, mixed> */
     private function validated(Request $request): array
     {
-        return $request->validate([
+        $data = $request->validate([
             'client_id' => ['required', Rule::exists('clients', 'id')->where('user_id', $request->user()->id)],
             'valid_until' => ['nullable', 'date'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.description' => ['required', 'string', 'max:255'],
             'items.*.quantity' => ['required', 'numeric', 'gt:0', 'max:99999999'],
             'items.*.unit_price' => ['required', 'numeric', 'min:0', 'max:9999999999'],
+            'items.*.tax_type' => ['nullable', Rule::enum(TaxType::class)],
             'items.*.tax_rate' => ['required', 'numeric', 'between:0,100'],
+            'withholding_income_rate' => ['nullable', 'numeric', 'between:0,100'],
+            'withholding_vat_rate' => ['nullable', 'numeric', 'between:0,100'],
+            'withholding_ica_rate' => ['nullable', 'numeric', 'between:0,100'],
         ]);
+
+        // El servidor decide la tarifa final: un no responsable no cobra impuestos
+        $chargesVat = $this->chargesVat($request);
+        $data['items'] = array_map(function (array $item) use ($chargesVat) {
+            $type = $chargesVat ? TaxType::from($item['tax_type'] ?? TaxType::Vat->value) : TaxType::None;
+
+            return [
+                ...$item,
+                'tax_type' => $type,
+                'tax_rate' => $type->isZeroRated() ? 0 : $item['tax_rate'],
+            ];
+        }, $data['items']);
+
+        foreach (['withholding_income_rate', 'withholding_vat_rate', 'withholding_ica_rate'] as $field) {
+            $data[$field] ??= 0;
+        }
+
+        return $data;
     }
 }
