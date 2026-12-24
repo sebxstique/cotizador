@@ -2,69 +2,132 @@
 <html lang="es">
 <head>
     <meta charset="utf-8">
+    {{-- dompdf solo entiende CSS 2.1: el diseño va con tablas y colores sólidos --}}
     <style>
-        body { font-family: DejaVu Sans, sans-serif; font-size: 12px; color: #222; }
-        h1 { font-size: 20px; margin-bottom: 4px; }
-        table { width: 100%; border-collapse: collapse; margin-top: 16px; }
-        th, td { border-bottom: 1px solid #ddd; padding: 8px 4px; text-align: left; }
-        .num { text-align: right; }
-        .total { text-align: right; font-size: 14px; font-weight: bold; margin-top: 16px; }
-        .business { border-bottom: 2px solid #222; padding-bottom: 8px; margin-bottom: 16px; }
-        .logo { float: right; max-height: 60px; max-width: 160px; }
+        @page { margin: 0; }
+        body { font-family: DejaVu Sans, sans-serif; font-size: 11px; color: #1e1b4b; margin: 0; }
+        .band { height: 10px; background: #4f46e5; }
+        .page { padding: 32px 44px 90px; }
+        table { width: 100%; border-collapse: collapse; }
+        .muted { color: #6b7280; }
+        .header td { vertical-align: top; }
+        .logo { max-height: 56px; max-width: 150px; margin-bottom: 8px; }
+        .business-name { font-size: 15px; font-weight: bold; }
+        .title { font-size: 24px; font-weight: bold; color: #4f46e5; letter-spacing: 1px; text-align: right; }
+        .meta td { padding: 2px 0; text-align: right; }
+        .meta .label { color: #6b7280; padding-right: 10px; }
+        .client { margin-top: 24px; background: #eef2ff; padding: 12px 16px; }
+        .client .label { font-size: 9px; font-weight: bold; color: #4f46e5; letter-spacing: 1px; }
+        .client .name { font-size: 13px; font-weight: bold; margin-top: 2px; }
+        .items { margin-top: 24px; }
+        .items th { background: #4f46e5; color: #fff; padding: 8px; text-align: left; font-size: 10px; }
+        .items td { padding: 8px; border-bottom: 1px solid #e5e7eb; }
+        .items tr.even td { background: #f8fafc; }
+        .num, .items th.num { text-align: right; }
+        .totals { width: 45%; margin-left: 55%; margin-top: 16px; }
+        .totals td { padding: 6px 8px; }
+        .totals .grand td { background: #4f46e5; color: #fff; font-size: 14px; font-weight: bold; }
+        .accept { margin-top: 28px; border: 1px solid #c7d2fe; padding: 12px 16px; }
+        .accept a { color: #4f46e5; }
+        .footer { position: fixed; bottom: 24px; left: 44px; right: 44px; text-align: center; font-size: 9px; color: #9ca3af; }
     </style>
 </head>
 <body>
     @php
         $business = $quote->user->business;
         $logo = $business?->logoDataUri();
+        $money = fn (float $value) => '$ '.number_format($value, 2, ',', '.');
     @endphp
 
-    <div class="business">
-        @if ($logo)
-            <img src="{{ $logo }}" class="logo" alt="Logo">
+    <div class="band"></div>
+
+    <div class="page">
+        <table class="header">
+            <tr>
+                <td style="width: 55%;">
+                    @if ($logo)
+                        <img src="{{ $logo }}" class="logo" alt="Logo"><br>
+                    @endif
+                    {{-- Sin negocio configurado se usa el nombre del usuario --}}
+                    <span class="business-name">{{ $business->name ?? $quote->user->name }}</span>
+                    <div class="muted">
+                        @if ($business?->tax_id)
+                            NIT: {{ $business->tax_id }}<br>
+                        @endif
+                        @if ($business?->phone)
+                            Tel: {{ $business->phone }}<br>
+                        @endif
+                        @if ($business?->address)
+                            {{ $business->address }}
+                        @endif
+                    </div>
+                </td>
+                <td>
+                    <div class="title">COTIZACIÓN</div>
+                    <table class="meta">
+                        <tr><td class="label">Número</td><td><strong>{{ $quote->number }}</strong></td></tr>
+                        <tr><td class="label">Fecha</td><td>{{ $quote->created_at->format('d/m/Y') }}</td></tr>
+                        @if ($quote->valid_until)
+                            <tr><td class="label">Válida hasta</td><td>{{ \Carbon\Carbon::parse($quote->valid_until)->format('d/m/Y') }}</td></tr>
+                        @endif
+                    </table>
+                </td>
+            </tr>
+        </table>
+
+        <div class="client">
+            <div class="label">PARA</div>
+            <div class="name">{{ $quote->client->name }}</div>
+            <div class="muted">
+                {{ collect([$quote->client->phone, $quote->client->email])->filter()->join(' · ') }}
+            </div>
+        </div>
+
+        <table class="items">
+            <tr>
+                <th style="width: 42%;">DESCRIPCIÓN</th>
+                <th class="num">CANT.</th>
+                <th class="num">PRECIO</th>
+                <th class="num">IVA</th>
+                <th class="num">SUBTOTAL</th>
+            </tr>
+            @foreach ($quote->items as $item)
+                <tr class="{{ $loop->even ? 'even' : '' }}">
+                    <td>{{ $item->description }}</td>
+                    <td class="num">{{ $item->quantity + 0 }}</td>
+                    <td class="num">{{ $money($item->unit_price) }}</td>
+                    <td class="num">{{ $item->tax_rate + 0 }}%</td>
+                    <td class="num">{{ $money($item->lineTotal()) }}</td>
+                </tr>
+            @endforeach
+        </table>
+
+        <table class="totals">
+            <tr>
+                <td class="muted">Subtotal</td>
+                <td class="num">{{ $money($quote->subtotal()) }}</td>
+            </tr>
+            <tr>
+                <td class="muted">Impuestos</td>
+                <td class="num">{{ $money($quote->total() - $quote->subtotal()) }}</td>
+            </tr>
+            <tr class="grand">
+                <td>Total</td>
+                <td class="num">{{ $money($quote->total()) }}</td>
+            </tr>
+        </table>
+
+        {{-- Un borrador aún no se puede responder --}}
+        @if ($quote->status !== \App\Enums\QuoteStatus::Draft)
+            <div class="accept">
+                <strong>¿Te gusta la propuesta?</strong> Acéptala en línea desde este enlace:<br>
+                <a href="{{ route('quotes.shared', $quote->public_id) }}">{{ route('quotes.shared', $quote->public_id) }}</a>
+            </div>
         @endif
-        {{-- Sin negocio configurado se usa el nombre del usuario --}}
-        <strong style="font-size: 16px;">{{ $business->name ?? $quote->user->name }}</strong>
-        @if ($business?->tax_id)
-            <br>NIT: {{ $business->tax_id }}
-        @endif
-        @if ($business?->phone)
-            <br>Tel: {{ $business->phone }}
-        @endif
-        @if ($business?->address)
-            <br>{{ $business->address }}
-        @endif
-        <div style="clear: both;"></div>
     </div>
 
-    <h1>Cotización No. {{ $quote->number }}</h1>
-    <p>
-        Cliente: {{ $quote->client->name }}<br>
-        Fecha: {{ $quote->created_at->format('d/m/Y') }}
-        @if ($quote->valid_until)
-            <br>Válida hasta: {{ \Carbon\Carbon::parse($quote->valid_until)->format('d/m/Y') }}
-        @endif
-    </p>
-
-    <table>
-        <tr>
-            <th>Descripción</th>
-            <th class="num">Cantidad</th>
-            <th class="num">Precio</th>
-            <th class="num">Impuesto</th>
-            <th class="num">Subtotal</th>
-        </tr>
-        @foreach ($quote->items as $item)
-            <tr>
-                <td>{{ $item->description }}</td>
-                <td class="num">{{ $item->quantity + 0 }}</td>
-                <td class="num">$ {{ number_format($item->unit_price, 2, ',', '.') }}</td>
-                <td class="num">{{ $item->tax_rate + 0 }}%</td>
-                <td class="num">$ {{ number_format($item->lineTotal(), 2, ',', '.') }}</td>
-            </tr>
-        @endforeach
-    </table>
-
-    <p class="total">Total: $ {{ number_format($quote->total(), 2, ',', '.') }}</p>
+    <div class="footer">
+        Gracias por tu confianza · Cotización generada con {{ config('app.name') }}
+    </div>
 </body>
 </html>

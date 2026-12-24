@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\QuoteStatus;
 use App\Models\Business;
 use App\Models\Quote;
 use App\Models\User;
@@ -83,3 +84,15 @@ function pdfQuote(User $user): Quote
 
     return $user->quotes()->create(['client_id' => $client->id]);
 }
+
+test('el pdf solo incluye el enlace de aceptación si ya fue enviada', function () {
+    $quote = makeQuote(User::factory()->create());
+
+    expect(view('pdf.quote', ['quote' => $quote])->render())
+        ->not->toContain($quote->public_id);
+
+    $quote->changeStatus(QuoteStatus::Sent);
+
+    expect(view('pdf.quote', ['quote' => $quote])->render())
+        ->toContain(route('quotes.shared', $quote->public_id));
+});
