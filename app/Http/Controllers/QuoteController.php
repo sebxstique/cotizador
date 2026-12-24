@@ -6,6 +6,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
+use App\Models\Quote;
+use Barryvdh\DomPDF\Facade\Pdf;
 
 class QuoteController extends Controller
 {
@@ -45,5 +47,18 @@ class QuoteController extends Controller
         });
 
         return back();
+    }
+
+    public function pdf(Request $request, Quote $quote)
+    {
+        // Solo el dueño puede descargarla
+        abort_unless($quote->user_id === $request->user()->id, 403);
+
+        $quote->load('client', 'items');
+
+        return Pdf::loadView('pdf.quote', [
+            'quote' => $quote,
+            'business' => $request->user()->name,
+        ])->download("cotizacion-{$quote->id}.pdf");
     }
 }

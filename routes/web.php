@@ -15,4 +15,5 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('clients', [\App\Http\Controllers\ClientController::class, 'store'])->name('clients.store');
     Route::get('quotes', [\App\Http\Controllers\QuoteController::class, 'index'])->name('quotes.index');
     Route::post('quotes', [\App\Http\Controllers\QuoteController::class, 'store'])->name('quotes.store');
+    Route::get('quotes/{quote}/pdf', [\App\Http\Controllers\QuoteController::class, 'pdf'])->name('quotes.pdf');
 });

@@ -117,6 +117,7 @@ export default function Index({ clients, quotes }: Props) {
                             <th className="py-2">No.</th>
                             <th>Cliente</th>
                             <th>Total</th>
+                            <th>PDF</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -125,6 +126,9 @@ export default function Index({ clients, quotes }: Props) {
                                 <td className="py-2">{q.id}</td>
                                 <td>{q.client}</td>
                                 <td>{money.format(q.total)}</td>
+                                <td>
+                                    <a href={`/quotes/${q.id}/pdf`} className="underline">Descargar</a>
+                                </td>
                             </tr>
                         ))}
                     </tbody>
