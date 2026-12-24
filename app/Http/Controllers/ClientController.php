@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Client;
 use App\Models\Quote;
+use App\Support\DocumentRules;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -58,7 +59,7 @@ class ClientController extends Controller
         abort_unless($client->user_id === $request->user()->id, 403);
 
         return Inertia::render('clients/form', [
-            'client' => $client->only('id', 'name', 'phone', 'email'),
+            'client' => $client->only('id', 'name', 'document_type', 'document_number', 'phone', 'email', 'address', 'city'),
             'quotes' => $client->quotes()->with('items')->latest()->take(5)->get()
                 ->map(fn (Quote $quote) => [
                     'id' => $quote->id,
@@ -102,10 +103,15 @@ class ClientController extends Controller
     /** @return array<string, mixed> */
     private function validated(Request $request): array
     {
+        DocumentRules::normalize($request);
+
         return $request->validate([
             'name' => ['required', 'string', 'max:255'],
+            ...DocumentRules::rules($request, typeRequired: false),
             'phone' => ['nullable', 'string', 'max:20'],
             'email' => ['nullable', 'email', 'max:255'],
+            'address' => ['nullable', 'string', 'max:255'],
+            'city' => ['nullable', 'string', 'max:100'],
         ]);
     }
 }

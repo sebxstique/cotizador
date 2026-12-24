@@ -1,25 +1,88 @@
 import { Head, useForm } from '@inertiajs/react';
-import type { FormEvent } from 'react';
+import { CheckCircle2 } from 'lucide-react';
+import type { FormEvent, ReactNode } from 'react';
+import { DocumentFields } from '@/components/document-fields';
 import Heading from '@/components/heading';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { cn } from '@/lib/utils';
 import { edit, update } from '@/routes/business';
 
 type Business = {
     name: string;
-    tax_id: string | null;
+    document_type: string;
+    document_number: string | null;
+    tax_regime: string;
     phone: string | null;
+    email: string | null;
     address: string | null;
+    city: string | null;
+    bank_name: string | null;
+    bank_account_type: string | null;
+    bank_account_number: string | null;
+    payment_notes: string | null;
 };
 
-const fields = [
-    { key: 'name', label: 'Nombre del negocio' },
-    { key: 'tax_id', label: 'NIT' },
-    { key: 'phone', label: 'Teléfono' },
-    { key: 'address', label: 'Dirección' },
-] as const;
+type Form = {
+    _method: 'put';
+    name: string;
+    document_type: string;
+    document_number: string;
+    tax_regime: string;
+    phone: string;
+    email: string;
+    address: string;
+    city: string;
+    bank_name: string;
+    bank_account_type: string;
+    bank_account_number: string;
+    payment_notes: string;
+    logo: File | null;
+};
+
+type TextField = {
+    key: keyof Omit<Form, '_method' | 'logo'>;
+    label: string;
+    placeholder?: string;
+    type?: string;
+};
+
+const regimes = [
+    {
+        value: 'responsible',
+        title: 'Responsable de IVA',
+        text: 'Cobras IVA en tus ventas y lo declaras ante la DIAN.',
+    },
+    {
+        value: 'not_responsible',
+        title: 'No responsable de IVA',
+        text: 'No cobras IVA. Común en personas naturales con ingresos bajo el tope de la ley.',
+    },
+];
+
+const contactFields: TextField[] = [
+    {
+        key: 'phone',
+        label: 'Celular',
+        type: 'tel',
+        placeholder: '300 123 4567',
+    },
+    { key: 'email', label: 'Correo', type: 'email' },
+    { key: 'address', label: 'Dirección', placeholder: 'Calle 10 # 20-30' },
+    { key: 'city', label: 'Ciudad', placeholder: 'Bogotá D.C.' },
+];
+
+const paymentFields: TextField[] = [
+    { key: 'bank_name', label: 'Banco', placeholder: 'Bancolombia' },
+    { key: 'bank_account_number', label: 'Número de cuenta' },
+    {
+        key: 'payment_notes',
+        label: 'Otros medios de pago',
+        placeholder: 'Nequi 300 123 4567 · Daviplata',
+    },
+];
 
 export default function BusinessSettings({
     business,
@@ -28,27 +91,44 @@ export default function BusinessSettings({
     business: Business | null;
     logo: string | null;
 }) {
-    const { data, setData, post, processing, errors, progress } = useForm<{
-        _method: 'put';
-        name: string;
-        tax_id: string;
-        phone: string;
-        address: string;
-        logo: File | null;
-    }>({
-        // PHP no lee archivos en PUT: se envía POST y Laravel lo trata como PUT
-        _method: 'put',
-        name: business?.name ?? '',
-        tax_id: business?.tax_id ?? '',
-        phone: business?.phone ?? '',
-        address: business?.address ?? '',
-        logo: null,
-    });
+    const { data, setData, post, processing, errors, progress } = useForm<Form>(
+        {
+            // PHP no lee archivos en PUT: se envía POST y Laravel lo trata como PUT
+            _method: 'put',
+            name: business?.name ?? '',
+            document_type: business?.document_type ?? 'nit',
+            document_number: business?.document_number ?? '',
+            tax_regime: business?.tax_regime ?? 'responsible',
+            phone: business?.phone ?? '',
+            email: business?.email ?? '',
+            address: business?.address ?? '',
+            city: business?.city ?? '',
+            bank_name: business?.bank_name ?? '',
+            bank_account_type: business?.bank_account_type ?? '',
+            bank_account_number: business?.bank_account_number ?? '',
+            payment_notes: business?.payment_notes ?? '',
+            logo: null,
+        },
+    );
 
     const submit = (e: FormEvent) => {
         e.preventDefault();
         post(update.url(), { preserveScroll: true });
     };
+
+    const textField = ({ key, label, placeholder, type }: TextField) => (
+        <div key={key} className="grid gap-2">
+            <Label htmlFor={key}>{label}</Label>
+            <Input
+                id={key}
+                type={type ?? 'text'}
+                value={data[key]}
+                placeholder={placeholder}
+                onChange={(e) => setData(key, e.target.value)}
+            />
+            <InputError message={errors[key]} />
+        </div>
+    );
 
     return (
         <>
@@ -56,55 +136,152 @@ export default function BusinessSettings({
 
             <h1 className="sr-only">Datos del negocio</h1>
 
-            <div className="space-y-6">
-                <Heading
-                    variant="small"
-                    title="Negocio"
-                    description="Estos datos aparecen en el encabezado de tus cotizaciones"
-                />
+            <form onSubmit={submit} className="space-y-10">
+                <Section
+                    title="Identificación"
+                    description="Aparece en el encabezado de tus cotizaciones y cuentas de cobro."
+                >
+                    {textField({
+                        key: 'name',
+                        label: 'Nombre o razón social',
+                    })}
+                    <DocumentFields
+                        type={data.document_type}
+                        number={data.document_number}
+                        onTypeChange={(value) =>
+                            setData('document_type', value)
+                        }
+                        onNumberChange={(value) =>
+                            setData('document_number', value)
+                        }
+                        errors={errors}
+                    />
+                </Section>
 
-                <form onSubmit={submit} className="space-y-6">
-                    {fields.map(({ key, label }) => (
-                        <div key={key} className="grid gap-2">
-                            <Label htmlFor={key}>{label}</Label>
-                            <Input
-                                id={key}
-                                value={data[key]}
-                                onChange={(e) => setData(key, e.target.value)}
-                            />
-                            <InputError message={errors[key]} />
-                        </div>
-                    ))}
+                <Section
+                    title="Régimen de IVA"
+                    description="Define si tus cotizaciones pueden incluir IVA."
+                >
+                    <div className="grid gap-3 sm:grid-cols-2">
+                        {regimes.map((regime) => {
+                            const selected = data.tax_regime === regime.value;
 
-                    <div className="grid gap-2">
-                        <Label htmlFor="logo">
-                            Logo (PNG o JPG, máx. 1 MB)
-                        </Label>
-                        {logo && (
-                            <img
-                                src={logo}
-                                alt="Logo actual"
-                                className="h-16 w-fit rounded border object-contain p-1"
-                            />
-                        )}
-                        <Input
-                            id="logo"
-                            type="file"
-                            accept="image/png,image/jpeg"
-                            onChange={(e) =>
-                                setData('logo', e.target.files?.[0] ?? null)
-                            }
-                        />
-                        {progress && (
-                            <progress value={progress.percentage} max="100" />
-                        )}
-                        <InputError message={errors.logo} />
+                            return (
+                                <button
+                                    key={regime.value}
+                                    type="button"
+                                    onClick={() =>
+                                        setData('tax_regime', regime.value)
+                                    }
+                                    className={cn(
+                                        'relative rounded-xl border p-4 text-left transition',
+                                        selected
+                                            ? 'border-primary bg-secondary/60 ring-1 ring-primary'
+                                            : 'hover:border-primary/40',
+                                    )}
+                                >
+                                    {selected && (
+                                        <CheckCircle2 className="absolute top-3 right-3 size-5 text-primary" />
+                                    )}
+                                    <span className="block font-semibold">
+                                        {regime.title}
+                                    </span>
+                                    <span className="text-sm text-muted-foreground">
+                                        {regime.text}
+                                    </span>
+                                </button>
+                            );
+                        })}
                     </div>
+                    <InputError message={errors.tax_regime} />
+                    <p className="text-xs text-muted-foreground">
+                        Si no estás seguro, revisa tu RUT o consulta con tu
+                        contador.
+                    </p>
+                </Section>
 
-                    <Button disabled={processing}>Guardar</Button>
-                </form>
-            </div>
+                <Section title="Contacto">
+                    <div className="grid gap-4 sm:grid-cols-2">
+                        {contactFields.map(textField)}
+                    </div>
+                </Section>
+
+                <Section
+                    title="Datos de pago"
+                    description="Se muestran al cliente cuando acepta y en la cuenta de cobro."
+                >
+                    <div className="grid gap-4 sm:grid-cols-2">
+                        {textField(paymentFields[0])}
+                        <div className="grid gap-2">
+                            <Label htmlFor="bank_account_type">
+                                Tipo de cuenta
+                            </Label>
+                            <select
+                                id="bank_account_type"
+                                value={data.bank_account_type}
+                                onChange={(e) =>
+                                    setData('bank_account_type', e.target.value)
+                                }
+                                className="h-9 rounded-md border border-input bg-background px-3 text-sm shadow-xs"
+                            >
+                                <option value="">Elige...</option>
+                                <option value="savings">Ahorros</option>
+                                <option value="checking">Corriente</option>
+                            </select>
+                            <InputError message={errors.bank_account_type} />
+                        </div>
+                        {textField(paymentFields[1])}
+                        {textField(paymentFields[2])}
+                    </div>
+                </Section>
+
+                <Section title="Logo" description="PNG o JPG, máximo 1 MB.">
+                    {logo && (
+                        <img
+                            src={logo}
+                            alt="Logo actual"
+                            className="h-16 w-fit rounded-lg border object-contain p-1"
+                        />
+                    )}
+                    <Input
+                        id="logo"
+                        type="file"
+                        accept="image/png,image/jpeg"
+                        onChange={(e) =>
+                            setData('logo', e.target.files?.[0] ?? null)
+                        }
+                    />
+                    {progress && (
+                        <progress value={progress.percentage} max="100" />
+                    )}
+                    <InputError message={errors.logo} />
+                </Section>
+
+                <Button
+                    disabled={processing}
+                    className="bg-brand text-white hover:opacity-90"
+                >
+                    Guardar cambios
+                </Button>
+            </form>
         </>
+    );
+}
+
+function Section({
+    title,
+    description,
+    children,
+}: {
+    title: string;
+    description?: string;
+    children: ReactNode;
+}) {
+    return (
+        <section className="space-y-4">
+            <Heading variant="small" title={title} description={description} />
+            {children}
+        </section>
     );
 }
 

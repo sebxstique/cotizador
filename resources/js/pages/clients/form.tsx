@@ -1,5 +1,6 @@
 import { Head, Link, useForm } from '@inertiajs/react';
 import type { FormEvent } from 'react';
+import { DocumentFields } from '@/components/document-fields';
 import InputError from '@/components/input-error';
 import { PageHeader } from '@/components/page-header';
 import { QuoteStatusBadge } from '@/components/quote-status-badge';
@@ -12,8 +13,12 @@ import quoteRoutes from '@/routes/quotes';
 type Client = {
     id: number;
     name: string;
+    document_type: string | null;
+    document_number: string | null;
     phone: string | null;
     email: string | null;
+    address: string | null;
+    city: string | null;
 };
 
 type QuoteSummary = {
@@ -46,7 +51,23 @@ const fields = [
         placeholder: 'Ej.: laura@correo.com',
         hint: null,
     },
+    {
+        key: 'address',
+        label: 'Dirección',
+        type: 'text',
+        placeholder: 'Ej.: Carrera 7 # 45-10',
+        hint: null,
+    },
+    {
+        key: 'city',
+        label: 'Ciudad',
+        type: 'text',
+        placeholder: 'Ej.: Medellín',
+        hint: null,
+    },
 ] as const;
+
+type Field = (typeof fields)[number];
 
 const money = new Intl.NumberFormat('es-CO', {
     style: 'currency',
@@ -65,8 +86,12 @@ export default function ClientForm({
 }) {
     const { data, setData, post, put, processing, errors } = useForm({
         name: client?.name ?? '',
+        document_type: client?.document_type ?? '',
+        document_number: client?.document_number ?? '',
         phone: client?.phone ?? '',
         email: client?.email ?? '',
+        address: client?.address ?? '',
+        city: client?.city ?? '',
         // Al guardar vuelve a la cotización que se estaba creando
         for_quote: forQuote,
     });
@@ -80,6 +105,22 @@ export default function ClientForm({
             post(clientRoutes.store.url());
         }
     };
+
+    const renderField = ({ key, label, type, placeholder, hint }: Field) => (
+        <div key={key} className="grid gap-2">
+            <Label htmlFor={key}>{label}</Label>
+            <Input
+                id={key}
+                type={type}
+                value={data[key]}
+                placeholder={placeholder}
+                autoFocus={key === 'name'}
+                onChange={(e) => setData(key, e.target.value)}
+            />
+            {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
+            <InputError message={errors[key]} />
+        </div>
+    );
 
     const title = client ? 'Editar cliente' : 'Nuevo cliente';
 
@@ -102,29 +143,29 @@ export default function ClientForm({
                         onSubmit={submit}
                         className="space-y-5 rounded-2xl border bg-card p-6 shadow-sm lg:col-span-2"
                     >
-                        {fields.map(
-                            ({ key, label, type, placeholder, hint }) => (
-                                <div key={key} className="grid gap-2">
-                                    <Label htmlFor={key}>{label}</Label>
-                                    <Input
-                                        id={key}
-                                        type={type}
-                                        value={data[key]}
-                                        placeholder={placeholder}
-                                        autoFocus={key === 'name'}
-                                        onChange={(e) =>
-                                            setData(key, e.target.value)
-                                        }
-                                    />
-                                    {hint && (
-                                        <p className="text-xs text-muted-foreground">
-                                            {hint}
-                                        </p>
-                                    )}
-                                    <InputError message={errors[key]} />
-                                </div>
-                            ),
-                        )}
+                        {renderField(fields[0])}
+                        <DocumentFields
+                            optional
+                            type={data.document_type}
+                            number={data.document_number}
+                            onTypeChange={(value) =>
+                                setData((previous) => ({
+                                    ...previous,
+                                    document_type: value,
+                                    // Sin tipo no hay número
+                                    document_number: value
+                                        ? previous.document_number
+                                        : '',
+                                }))
+                            }
+                            onNumberChange={(value) =>
+                                setData('document_number', value)
+                            }
+                            errors={errors}
+                        />
+                        <div className="grid gap-5 sm:grid-cols-2">
+                            {fields.slice(1).map(renderField)}
+                        </div>
 
                         <div className="flex gap-2 pt-2">
                             <Button

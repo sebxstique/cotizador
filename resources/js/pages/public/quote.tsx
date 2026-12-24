@@ -15,7 +15,8 @@ import quoteRoutes from '@/routes/quotes';
 type Props = {
     business: {
         name: string;
-        tax_id: string | null;
+        document: string | null;
+        regime: string | null;
         phone: string | null;
         address: string | null;
         logo: string | null;
@@ -100,8 +101,10 @@ export default function PublicQuote({ business, quote }: Props) {
                                 <p className="text-lg font-semibold text-foreground">
                                     {business.name}
                                 </p>
-                                {business.tax_id && (
-                                    <p>NIT: {business.tax_id}</p>
+                                {business.document && (
+                                    <p>
+                                        {business.document} · {business.regime}
+                                    </p>
                                 )}
                                 {business.phone && <p>Tel: {business.phone}</p>}
                                 {business.address && <p>{business.address}</p>}

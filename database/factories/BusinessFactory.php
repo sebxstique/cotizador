@@ -2,6 +2,8 @@
 
 namespace Database\Factories;
 
+use App\Enums\DocumentType;
+use App\Enums\TaxRegime;
 use App\Models\Business;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
@@ -21,7 +23,9 @@ class BusinessFactory extends Factory
         return [
             'user_id' => User::factory(),
             'name' => fake()->company(),
-            'tax_id' => fake()->numerify('#########-#'),
+            'document_type' => DocumentType::Nit,
+            'document_number' => fake()->numerify('#########'),
+            'tax_regime' => TaxRegime::Responsible,
             'phone' => fake()->numerify('300#######'),
             'address' => fake()->streetAddress(),
         ];

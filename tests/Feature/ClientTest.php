@@ -90,3 +90,21 @@ test('otro usuario no puede ver la página de edición', function () {
         ->get("/clients/{$client->id}/edit")
         ->assertForbidden();
 });
+
+test('el cliente guarda su documento normalizado', function () {
+    $user = User::factory()->create();
+
+    $this->actingAs($user)->post('/clients', [
+        'name' => 'Laura',
+        'document_type' => 'cc',
+        'document_number' => '1.020.304.050',
+    ])->assertSessionHasNoErrors();
+
+    expect($user->clients()->first()->formattedDocument())->toBe('CC 1.020.304.050');
+});
+
+test('el número de documento exige el tipo', function () {
+    $this->actingAs(User::factory()->create())
+        ->post('/clients', ['name' => 'Laura', 'document_number' => '1020304050'])
+        ->assertSessionHasErrors('document_type');
+});

@@ -11,10 +11,10 @@ test('el usuario puede crear y actualizar su negocio', function () {
     $user = User::factory()->create();
 
     $this->actingAs($user)
-        ->put('/settings/business', ['name' => 'Mi Taller', 'tax_id' => '900123456-7'])
+        ->put('/settings/business', [...businessForm(), 'name' => 'Mi Taller', 'document_number' => '900123456'])
         ->assertSessionHasNoErrors();
     $this->actingAs($user)
-        ->put('/settings/business', ['name' => 'Mi Taller SAS', 'tax_id' => '900123456-7']);
+        ->put('/settings/business', [...businessForm(), 'name' => 'Mi Taller SAS', 'document_number' => '900.123.456-8']);
 
     expect(Business::where('user_id', $user->id)->count())->toBe(1)
         ->and($user->fresh()->business->name)->toBe('Mi Taller SAS');
@@ -34,13 +34,13 @@ test('subir un logo nuevo borra el anterior', function () {
     Storage::fake();
     $user = User::factory()->create();
 
-    $this->actingAs($user)->put('/settings/business', [
+    $this->actingAs($user)->put('/settings/business', [...businessForm(),
         'name' => 'Mi Taller',
         'logo' => UploadedFile::fake()->image('uno.png'),
     ]);
     $first = $user->fresh()->business->logo_path;
 
-    $this->actingAs($user)->put('/settings/business', [
+    $this->actingAs($user)->put('/settings/business', [...businessForm(),
         'name' => 'Mi Taller',
         'logo' => UploadedFile::fake()->image('dos.png'),
     ]);
@@ -54,7 +54,7 @@ test('el logo debe ser una imagen', function () {
     Storage::fake();
 
     $this->actingAs(User::factory()->create())
-        ->put('/settings/business', [
+        ->put('/settings/business', [...businessForm(),
             'name' => 'Mi Taller',
             'logo' => UploadedFile::fake()->create('virus.pdf', 10, 'application/pdf'),
         ])
@@ -63,11 +63,11 @@ test('el logo debe ser una imagen', function () {
 
 test('el pdf muestra los datos del negocio', function () {
     $user = User::factory()->create();
-    Business::factory()->for($user)->create(['name' => 'Mi Taller', 'tax_id' => '900123456-7']);
+    Business::factory()->for($user)->create(['name' => 'Mi Taller', 'document_number' => '900123456']);
 
     $html = view('pdf.quote', ['quote' => pdfQuote($user)])->render();
 
-    expect($html)->toContain('Mi Taller')->toContain('NIT: 900123456-7');
+    expect($html)->toContain('Mi Taller')->toContain('NIT 900.123.456-8');
 });
 
 test('el pdf usa el nombre del usuario si no hay negocio', function () {
@@ -75,7 +75,7 @@ test('el pdf usa el nombre del usuario si no hay negocio', function () {
 
     $html = view('pdf.quote', ['quote' => pdfQuote($user)])->render();
 
-    expect($html)->toContain('Juana Pérez')->not->toContain('NIT:');
+    expect($html)->toContain('Juana Pérez')->not->toContain('NIT ');
 });
 
 function pdfQuote(User $user): Quote
@@ -95,4 +95,28 @@ test('el pdf solo incluye el enlace de aceptación si ya fue enviada', function 
 
     expect(view('pdf.quote', ['quote' => $quote])->render())
         ->toContain(route('quotes.shared', $quote->public_id));
+});
+
+/** @return array<string, string> */
+function businessForm(): array
+{
+    return ['name' => 'Mi Taller', 'document_type' => 'nit', 'tax_regime' => 'responsible'];
+}
+
+test('el nit se guarda sin puntos ni dígito de verificación', function () {
+    $user = User::factory()->create();
+
+    $this->actingAs($user)
+        ->put('/settings/business', [...businessForm(), 'document_number' => '900.123.456-8'])
+        ->assertSessionHasNoErrors();
+
+    expect($user->fresh()->business)
+        ->document_number->toBe('900123456')
+        ->formattedDocument()->toBe('NIT 900.123.456-8');
+});
+
+test('el número de documento debe tener solo dígitos', function () {
+    $this->actingAs(User::factory()->create())
+        ->put('/settings/business', [...businessForm(), 'document_type' => 'cc', 'document_number' => '12AB45'])
+        ->assertSessionHasErrors('document_number');
 });

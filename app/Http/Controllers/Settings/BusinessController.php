@@ -2,11 +2,14 @@
 
 namespace App\Http\Controllers\Settings;
 
+use App\Enums\TaxRegime;
 use App\Http\Controllers\Controller;
+use App\Support\DocumentRules;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -17,18 +20,31 @@ class BusinessController extends Controller
         $business = $request->user()->business;
 
         return Inertia::render('settings/business', [
-            'business' => $business?->only('name', 'tax_id', 'phone', 'address'),
+            'business' => $business?->only(
+                'name', 'document_type', 'document_number', 'tax_regime',
+                'phone', 'email', 'address', 'city',
+                'bank_name', 'bank_account_type', 'bank_account_number', 'payment_notes',
+            ),
             'logo' => $business?->logoDataUri(),
         ]);
     }
 
     public function update(Request $request): RedirectResponse
     {
+        DocumentRules::normalize($request);
+
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'tax_id' => ['nullable', 'string', 'max:30'],
+            ...DocumentRules::rules($request, typeRequired: true),
+            'tax_regime' => ['required', Rule::enum(TaxRegime::class)],
             'phone' => ['nullable', 'string', 'max:20'],
+            'email' => ['nullable', 'email', 'max:255'],
             'address' => ['nullable', 'string', 'max:255'],
+            'city' => ['nullable', 'string', 'max:100'],
+            'bank_name' => ['nullable', 'string', 'max:100'],
+            'bank_account_type' => ['nullable', Rule::in(['savings', 'checking'])],
+            'bank_account_number' => ['nullable', 'string', 'max:30'],
+            'payment_notes' => ['nullable', 'string', 'max:255'],
             'logo' => ['nullable', 'image', 'mimes:png,jpg,jpeg', 'max:1024'],
         ]);
 

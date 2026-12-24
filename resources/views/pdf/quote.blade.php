@@ -51,15 +51,13 @@
                     {{-- Sin negocio configurado se usa el nombre del usuario --}}
                     <span class="business-name">{{ $business->name ?? $quote->user->name }}</span>
                     <div class="muted">
-                        @if ($business?->tax_id)
-                            NIT: {{ $business->tax_id }}<br>
+                        @if ($business?->formattedDocument())
+                            {{ $business->formattedDocument() }} · {{ $business->tax_regime->label() }}<br>
                         @endif
                         @if ($business?->phone)
                             Tel: {{ $business->phone }}<br>
                         @endif
-                        @if ($business?->address)
-                            {{ $business->address }}
-                        @endif
+                        {{ collect([$business?->address, $business?->city])->filter()->join(', ') }}
                     </div>
                 </td>
                 <td>
@@ -79,7 +77,7 @@
             <div class="label">PARA</div>
             <div class="name">{{ $quote->client->name }}</div>
             <div class="muted">
-                {{ collect([$quote->client->phone, $quote->client->email])->filter()->join(' · ') }}
+                {{ collect([$quote->client->formattedDocument(), $quote->client->phone, $quote->client->email, $quote->client->city])->filter()->join(' · ') }}
             </div>
         </div>
 

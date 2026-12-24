@@ -29,7 +29,8 @@ class SharedQuoteController extends Controller
         return Inertia::render('public/quote', [
             'business' => [
                 'name' => $business->name ?? $quote->user->name,
-                'tax_id' => $business?->tax_id,
+                'document' => $business?->formattedDocument(),
+                'regime' => $business?->tax_regime->label(),
                 'phone' => $business?->phone,
                 'address' => $business?->address,
                 'logo' => $business?->logoDataUri(),
