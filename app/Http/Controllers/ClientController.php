@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Client;
+use App\Models\Quote;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -12,16 +13,53 @@ class ClientController extends Controller
 {
     public function index(Request $request): Response
     {
+        $search = $request->string('q')->trim()->value();
+
+        $clients = $request->user()->clients()
+            ->withCount('quotes')
+            ->when($search, fn ($query) => $query->where(fn ($query) => $query
+                ->where('name', 'like', "%{$search}%")
+                ->orWhere('phone', 'like', "%{$search}%")
+                ->orWhere('email', 'like', "%{$search}%")))
+            ->orderBy('name')
+            ->paginate(10)
+            ->withQueryString();
+
         return Inertia::render('clients/index', [
-            'clients' => $request->user()->clients()->latest()->get(),
+            'clients' => $clients,
+            'search' => $search,
         ]);
+    }
+
+    public function create(): Response
+    {
+        return Inertia::render('clients/form', ['client' => null]);
     }
 
     public function store(Request $request): RedirectResponse
     {
-        $request->user()->clients()->create($this->validated($request));
+        $client = $request->user()->clients()->create($this->validated($request));
 
-        return back();
+        Inertia::flash('toast', ['type' => 'success', 'message' => "Cliente {$client->name} creado."]);
+
+        return to_route('clients.index');
+    }
+
+    public function edit(Request $request, Client $client): Response
+    {
+        abort_unless($client->user_id === $request->user()->id, 403);
+
+        return Inertia::render('clients/form', [
+            'client' => $client->only('id', 'name', 'phone', 'email'),
+            'quotes' => $client->quotes()->with('items')->latest()->take(5)->get()
+                ->map(fn (Quote $quote) => [
+                    'id' => $quote->id,
+                    'number' => $quote->number,
+                    'total' => $quote->total(),
+                    'status' => $quote->currentStatus()->value,
+                    'status_label' => $quote->currentStatus()->label(),
+                ]),
+        ]);
     }
 
     public function update(Request $request, Client $client): RedirectResponse
@@ -30,7 +68,9 @@ class ClientController extends Controller
 
         $client->update($this->validated($request));
 
-        return back();
+        Inertia::flash('toast', ['type' => 'success', 'message' => 'Cliente actualizado.']);
+
+        return to_route('clients.index');
     }
 
     public function destroy(Request $request, Client $client): RedirectResponse
@@ -45,6 +85,8 @@ class ClientController extends Controller
         }
 
         $client->delete();
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => 'Cliente eliminado.']);
 
         return back();
     }

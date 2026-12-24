@@ -1,7 +1,19 @@
-import { Head, router, useForm } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
+import {
+    Mail,
+    Pencil,
+    Phone,
+    Plus,
+    SearchX,
+    Trash2,
+    Users,
+} from 'lucide-react';
 import { useState } from 'react';
-import type { FormEvent } from 'react';
-import InputError from '@/components/input-error';
+import { EmptyState } from '@/components/empty-state';
+import { PageHeader } from '@/components/page-header';
+import { Pagination } from '@/components/pagination';
+import type { Paginated } from '@/components/pagination';
+import { SearchInput } from '@/components/search-input';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -11,8 +23,7 @@ import {
     DialogFooter,
     DialogTitle,
 } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { useInitials } from '@/hooks/use-initials';
 import clientRoutes from '@/routes/clients';
 
 type Client = {
@@ -20,49 +31,18 @@ type Client = {
     name: string;
     phone: string | null;
     email: string | null;
+    quotes_count: number;
 };
 
-const fields = [
-    { key: 'name', label: 'Nombre' },
-    { key: 'phone', label: 'Teléfono' },
-    { key: 'email', label: 'Correo' },
-] as const;
-
-export default function Index({ clients }: { clients: Client[] }) {
-    const { data, setData, post, put, processing, errors, reset, clearErrors } =
-        useForm({
-            name: '',
-            phone: '',
-            email: '',
-        });
-    const [editing, setEditing] = useState<Client | null>(null);
+export default function Index({
+    clients,
+    search,
+}: {
+    clients: Paginated<Client>;
+    search: string;
+}) {
     const [deleting, setDeleting] = useState<Client | null>(null);
-
-    const startEdit = (client: Client) => {
-        setEditing(client);
-        clearErrors();
-        setData({
-            name: client.name,
-            phone: client.phone ?? '',
-            email: client.email ?? '',
-        });
-    };
-
-    const cancelEdit = () => {
-        setEditing(null);
-        clearErrors();
-        reset();
-    };
-
-    const submit = (e: FormEvent) => {
-        e.preventDefault();
-
-        if (editing) {
-            put(clientRoutes.update.url(editing.id), { onSuccess: cancelEdit });
-        } else {
-            post(clientRoutes.store.url(), { onSuccess: () => reset() });
-        }
-    };
+    const getInitials = useInitials();
 
     const confirmDelete = () => {
         if (!deleting) {
@@ -71,92 +51,160 @@ export default function Index({ clients }: { clients: Client[] }) {
 
         router.delete(clientRoutes.destroy.url(deleting.id), {
             preserveScroll: true,
-            // Si se borró el cliente en edición, vuelve al modo crear
-            onSuccess: (page) => {
-                const remaining = page.props.clients as Client[];
-
-                if (editing && !remaining.some((c) => c.id === editing.id)) {
-                    cancelEdit();
-                }
-            },
             onFinish: () => setDeleting(null),
         });
     };
+
+    const newClientButton = (
+        <Button
+            className="bg-brand text-white shadow-md shadow-violet-500/25 hover:opacity-90"
+            asChild
+        >
+            <Link href={clientRoutes.create()}>
+                <Plus />
+                Nuevo cliente
+            </Link>
+        </Button>
+    );
 
     return (
         <>
             <Head title="Clientes" />
 
-            <div className="flex flex-col gap-6 p-4">
-                <form
-                    onSubmit={submit}
-                    className="grid gap-4 md:grid-cols-4 md:items-start"
-                >
-                    {fields.map(({ key, label }) => (
-                        <div key={key} className="grid gap-2">
-                            <Label htmlFor={key}>{label}</Label>
-                            <Input
-                                id={key}
-                                value={data[key]}
-                                onChange={(e) => setData(key, e.target.value)}
-                            />
-                            <InputError message={errors[key]} />
-                        </div>
-                    ))}
-                    <div className="flex gap-2 md:mt-6">
-                        <Button type="submit" disabled={processing}>
-                            {editing ? 'Actualizar' : 'Guardar'}
-                        </Button>
-                        {editing && (
-                            <Button
-                                type="button"
-                                variant="outline"
-                                onClick={cancelEdit}
-                            >
-                                Cancelar
-                            </Button>
-                        )}
-                    </div>
-                </form>
+            <div className="flex flex-col gap-6 p-4 md:p-6">
+                <PageHeader
+                    title="Clientes"
+                    description="Las personas y empresas a las que les cotizas."
+                    actions={newClientButton}
+                />
 
-                <table className="w-full text-left text-sm">
-                    <thead>
-                        <tr className="border-b">
-                            {fields.map(({ key, label }) => (
-                                <th key={key} className="py-2">
-                                    {label}
-                                </th>
-                            ))}
-                            <th />
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {clients.map((client) => (
-                            <tr key={client.id} className="border-b">
-                                <td className="py-2">{client.name}</td>
-                                <td>{client.phone ?? '-'}</td>
-                                <td>{client.email ?? '-'}</td>
-                                <td className="text-right">
-                                    <Button
-                                        variant="link"
-                                        size="sm"
-                                        onClick={() => startEdit(client)}
-                                    >
-                                        Editar
-                                    </Button>
-                                    <Button
-                                        variant="link"
-                                        size="sm"
-                                        className="text-destructive"
-                                        onClick={() => setDeleting(client)}
-                                    >
-                                        Eliminar
-                                    </Button>
-                                </td>
-                            </tr>
-                        ))}
-                    </tbody>
-                </table>
+                {clients.total === 0 && !search ? (
+                    <EmptyState
+                        icon={Users}
+                        title="Agrega tu primer cliente"
+                        text="Guarda su celular para enviarle cotizaciones por WhatsApp con un clic."
+                        action={newClientButton}
+                    />
+                ) : (
+                    <section className="space-y-4 rounded-2xl border bg-card p-4 shadow-sm sm:p-6">
+                        <SearchInput
+                            value={search}
+                            placeholder="Buscar por nombre, teléfono o correo"
+                        />
+
+                        {clients.data.length === 0 ? (
+                            <EmptyState
+                                icon={SearchX}
+                                title="Sin resultados"
+                                text={`No encontramos clientes que coincidan con "${search}".`}
+                            />
+                        ) : (
+                            <div className="overflow-x-auto">
+                                <table className="w-full text-sm">
+                                    <thead>
+                                        <tr className="border-b text-left text-muted-foreground">
+                                            <th className="py-3 font-medium">
+                                                Cliente
+                                            </th>
+                                            <th className="py-3 font-medium">
+                                                Contacto
+                                            </th>
+                                            <th className="py-3 text-center font-medium">
+                                                Cotizaciones
+                                            </th>
+                                            <th className="py-3">
+                                                <span className="sr-only">
+                                                    Acciones
+                                                </span>
+                                            </th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y">
+                                        {clients.data.map((client) => (
+                                            <tr
+                                                key={client.id}
+                                                className="transition hover:bg-muted/40"
+                                            >
+                                                <td className="py-3 pr-4">
+                                                    <Link
+                                                        href={clientRoutes.edit(
+                                                            client.id,
+                                                        )}
+                                                        className="flex items-center gap-3"
+                                                    >
+                                                        <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-secondary text-xs font-bold text-primary">
+                                                            {getInitials(
+                                                                client.name,
+                                                            )}
+                                                        </span>
+                                                        <span className="font-medium">
+                                                            {client.name}
+                                                        </span>
+                                                    </Link>
+                                                </td>
+                                                <td className="py-3 pr-4 text-muted-foreground">
+                                                    {client.phone && (
+                                                        <span className="flex items-center gap-1.5">
+                                                            <Phone className="size-3.5" />
+                                                            {client.phone}
+                                                        </span>
+                                                    )}
+                                                    {client.email && (
+                                                        <span className="flex items-center gap-1.5">
+                                                            <Mail className="size-3.5" />
+                                                            {client.email}
+                                                        </span>
+                                                    )}
+                                                    {!client.phone &&
+                                                        !client.email &&
+                                                        '—'}
+                                                </td>
+                                                <td className="py-3 text-center">
+                                                    <span className="inline-flex min-w-8 justify-center rounded-full bg-secondary px-2 py-0.5 text-xs font-semibold text-secondary-foreground">
+                                                        {client.quotes_count}
+                                                    </span>
+                                                </td>
+                                                <td className="py-3">
+                                                    <div className="flex justify-end gap-1">
+                                                        <Button
+                                                            variant="ghost"
+                                                            size="icon"
+                                                            asChild
+                                                        >
+                                                            <Link
+                                                                href={clientRoutes.edit(
+                                                                    client.id,
+                                                                )}
+                                                                aria-label={`Editar ${client.name}`}
+                                                            >
+                                                                <Pencil />
+                                                            </Link>
+                                                        </Button>
+                                                        <Button
+                                                            variant="ghost"
+                                                            size="icon"
+                                                            className="text-destructive hover:text-destructive"
+                                                            aria-label={`Eliminar ${client.name}`}
+                                                            onClick={() =>
+                                                                setDeleting(
+                                                                    client,
+                                                                )
+                                                            }
+                                                        >
+                                                            <Trash2 />
+                                                        </Button>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
+
+                        <Pagination page={clients} noun="clientes" />
+                    </section>
+                )}
             </div>
 
             <Dialog
@@ -166,14 +214,19 @@ export default function Index({ clients }: { clients: Client[] }) {
                 <DialogContent>
                     <DialogTitle>¿Eliminar a {deleting?.name}?</DialogTitle>
                     <DialogDescription>
-                        Esta acción no se puede deshacer. Si el cliente tiene
-                        cotizaciones no se eliminará.
+                        {deleting && deleting.quotes_count > 0
+                            ? 'Este cliente tiene cotizaciones, así que no se puede eliminar.'
+                            : 'Esta acción no se puede deshacer.'}
                     </DialogDescription>
                     <DialogFooter className="gap-2">
                         <DialogClose asChild>
                             <Button variant="secondary">Cancelar</Button>
                         </DialogClose>
-                        <Button variant="destructive" onClick={confirmDelete}>
+                        <Button
+                            variant="destructive"
+                            onClick={confirmDelete}
+                            disabled={!!deleting && deleting.quotes_count > 0}
+                        >
                             Eliminar
                         </Button>
                     </DialogFooter>
@@ -184,5 +237,5 @@ export default function Index({ clients }: { clients: Client[] }) {
 }
 
 Index.layout = {
-    breadcrumbs: [{ title: 'Clientes', href: '/clients' }],
+    breadcrumbs: [{ title: 'Clientes', href: clientRoutes.index() }],
 };

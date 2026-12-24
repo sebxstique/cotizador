@@ -1,0 +1,180 @@
+import { Head, Link, useForm } from '@inertiajs/react';
+import type { FormEvent } from 'react';
+import InputError from '@/components/input-error';
+import { PageHeader } from '@/components/page-header';
+import { QuoteStatusBadge } from '@/components/quote-status-badge';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import clientRoutes from '@/routes/clients';
+
+type Client = {
+    id: number;
+    name: string;
+    phone: string | null;
+    email: string | null;
+};
+
+type QuoteSummary = {
+    id: number;
+    number: number;
+    total: number;
+    status: string;
+    status_label: string;
+};
+
+const fields = [
+    {
+        key: 'name',
+        label: 'Nombre',
+        type: 'text',
+        placeholder: 'Ej.: Laura Gómez o Café La Montaña',
+        hint: null,
+    },
+    {
+        key: 'phone',
+        label: 'Celular',
+        type: 'tel',
+        placeholder: 'Ej.: 300 123 4567',
+        hint: 'Lo usamos para enviarle las cotizaciones por WhatsApp.',
+    },
+    {
+        key: 'email',
+        label: 'Correo',
+        type: 'email',
+        placeholder: 'Ej.: laura@correo.com',
+        hint: null,
+    },
+] as const;
+
+const money = new Intl.NumberFormat('es-CO', {
+    style: 'currency',
+    currency: 'COP',
+    maximumFractionDigits: 0,
+});
+
+export default function ClientForm({
+    client,
+    quotes = [],
+}: {
+    client: Client | null;
+    quotes?: QuoteSummary[];
+}) {
+    const { data, setData, post, put, processing, errors } = useForm({
+        name: client?.name ?? '',
+        phone: client?.phone ?? '',
+        email: client?.email ?? '',
+    });
+
+    const submit = (e: FormEvent) => {
+        e.preventDefault();
+
+        if (client) {
+            put(clientRoutes.update.url(client.id));
+        } else {
+            post(clientRoutes.store.url());
+        }
+    };
+
+    const title = client ? 'Editar cliente' : 'Nuevo cliente';
+
+    return (
+        <>
+            <Head title={title} />
+
+            <div className="flex flex-col gap-6 p-4 md:p-6">
+                <PageHeader
+                    title={title}
+                    description={
+                        client
+                            ? client.name
+                            : 'Guarda sus datos una vez y úsalos en todas sus cotizaciones.'
+                    }
+                />
+
+                <div className="grid gap-6 lg:grid-cols-3">
+                    <form
+                        onSubmit={submit}
+                        className="space-y-5 rounded-2xl border bg-card p-6 shadow-sm lg:col-span-2"
+                    >
+                        {fields.map(
+                            ({ key, label, type, placeholder, hint }) => (
+                                <div key={key} className="grid gap-2">
+                                    <Label htmlFor={key}>{label}</Label>
+                                    <Input
+                                        id={key}
+                                        type={type}
+                                        value={data[key]}
+                                        placeholder={placeholder}
+                                        autoFocus={key === 'name'}
+                                        onChange={(e) =>
+                                            setData(key, e.target.value)
+                                        }
+                                    />
+                                    {hint && (
+                                        <p className="text-xs text-muted-foreground">
+                                            {hint}
+                                        </p>
+                                    )}
+                                    <InputError message={errors[key]} />
+                                </div>
+                            ),
+                        )}
+
+                        <div className="flex gap-2 pt-2">
+                            <Button
+                                type="submit"
+                                disabled={processing}
+                                className="bg-brand text-white hover:opacity-90"
+                            >
+                                {client ? 'Guardar cambios' : 'Crear cliente'}
+                            </Button>
+                            <Button variant="outline" asChild>
+                                <Link href={clientRoutes.index()}>
+                                    Cancelar
+                                </Link>
+                            </Button>
+                        </div>
+                    </form>
+
+                    {client && (
+                        <aside className="space-y-3 rounded-2xl border bg-card p-6 shadow-sm">
+                            <h2 className="font-semibold">
+                                Últimas cotizaciones
+                            </h2>
+                            {quotes.length === 0 ? (
+                                <p className="text-sm text-muted-foreground">
+                                    Aún no le has cotizado a este cliente.
+                                </p>
+                            ) : (
+                                <ul className="divide-y">
+                                    {quotes.map((quote) => (
+                                        <li
+                                            key={quote.id}
+                                            className="flex items-center justify-between gap-2 py-2.5 text-sm"
+                                        >
+                                            <span className="font-medium">
+                                                No. {quote.number}
+                                            </span>
+                                            <span className="flex items-center gap-2">
+                                                {money.format(quote.total)}
+                                                <QuoteStatusBadge
+                                                    status={quote.status}
+                                                    label={quote.status_label}
+                                                />
+                                            </span>
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
+                        </aside>
+                    )}
+                </div>
+            </div>
+        </>
+    );
+}
+
+ClientForm.layout = {
+    breadcrumbs: [{ title: 'Clientes', href: clientRoutes.index() }],
+};
